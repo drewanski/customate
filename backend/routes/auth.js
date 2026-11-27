@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
@@ -24,6 +25,32 @@ console.log('Google Client initialized with ID:', process.env.GOOGLE_CLIENT_ID);
 
 const OTP_EXPIRY_MINUTES = 5;
 const OTP_MAX_ATTEMPTS = 3;
+const PASSWORD_RECOVERY_MESSAGE = 'If an account exists for the provided email address, a verification code will be sent.';
+const PASSWORD_RECOVERY_RESPONSE_DELAY_MS = 350;
+
+// The global auth limiter intentionally skips successful requests so normal
+// logins are not throttled. Password recovery must count successful requests:
+// otherwise an attacker can repeatedly trigger mail delivery for a real user.
+const passwordRecoveryRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: PASSWORD_RECOVERY_MESSAGE },
+});
+
+const passwordRecoveryResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  message: { message: 'Too many password reset attempts. Please request a new code later.' },
+});
+
+const delayForUniformRecoveryResponse = async (startedAt) => {
+  const remaining = PASSWORD_RECOVERY_RESPONSE_DELAY_MS - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+};
 
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
@@ -491,8 +518,18 @@ if (process.env.NODE_ENV !== 'production') {
   });
 }
 
-// Forgot password - send a one-time password reset code
-router.post('/forgot-password', async (req, res) => {
+// Forgot password - send a one-time password reset code.
+//
+// This route deliberately returns the same 202 response for an existing and
+// nonexistent account. No PasswordResetOtp is created unless the account
+// exists, so the generic response does not create a usable reset credential.
+router.post('/forgot-password', passwordRecoveryRequestLimiter, async (req, res) => {
+  const startedAt = Date.now();
+  const respondGeneric = async () => {
+    await delayForUniformRecoveryResponse(startedAt);
+    return res.status(202).json({ message: PASSWORD_RECOVERY_MESSAGE });
+  };
+
   try {
     const rawEmail = req.body?.email;
     if (!rawEmail || typeof rawEmail !== 'string') {
@@ -505,9 +542,7 @@ router.post('/forgot-password', async (req, res) => {
 
     const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
-      return res.status(404).json({
-        message: 'No account is registered with that email address. Check the email or create an account.',
-      });
+      return respondGeneric();
     }
 
     const code = String(randomInt(100000, 1000000));
@@ -536,23 +571,21 @@ router.post('/forgot-password', async (req, res) => {
       });
     } catch (mailError) {
       await PasswordResetOtp.deleteOne({ email: normalizedEmail, codeHash });
-      console.error('Password reset OTP mail failed:', mailError.message);
-      return res.status(503).json({
-        message: 'The password reset code could not be sent right now. Please try again shortly.',
-      });
+      // Do not disclose whether the account exists or expose provider details.
+      console.error('Password reset delivery failed:', mailError?.name || 'delivery error');
+      return respondGeneric();
     }
 
-    const payload = { message: 'Password reset code sent', expiresAt };
-    if (process.env.NODE_ENV !== 'production') payload.devCode = code;
-    res.json(payload);
+    await delayForUniformRecoveryResponse(startedAt);
+    res.status(202).json({ message: PASSWORD_RECOVERY_MESSAGE });
   } catch (err) {
-    console.error('Forgot password error:', err);
-    res.status(500).json({ message: 'Failed to send password reset code' });
+    console.error('Password recovery request failed:', err?.name || 'unknown error');
+    return respondGeneric();
   }
 });
 
 // Verify a password reset OTP and update the password in one operation.
-router.post('/reset-password-by-otp', async (req, res) => {
+router.post('/reset-password-by-otp', passwordRecoveryResetLimiter, async (req, res) => {
   try {
     const rawEmail = req.body?.email;
     const code = String(req.body?.code || '').trim();
@@ -590,17 +623,26 @@ router.post('/reset-password-by-otp', async (req, res) => {
       });
     }
 
+    // Consume the record atomically before changing the password. This closes
+    // the race where two concurrent requests could both pass the comparison
+    // before either request reached the old delete-after-save step.
+    const consumedRecord = await PasswordResetOtp.findOneAndDelete({
+      _id: record._id,
+      codeHash: record.codeHash,
+      attempts: { $lt: OTP_MAX_ATTEMPTS },
+      expiresAt: { $gt: new Date() },
+    });
+    if (!consumedRecord) {
+      return res.status(400).json({ message: 'Reset code is invalid or expired. Request a new code.' });
+    }
+
     const user = await User.findOne({ email });
     if (!user) {
-      await PasswordResetOtp.deleteOne({ _id: record._id });
-      return res.status(404).json({
-        message: 'No account is registered with that email address. Check the email or create an account.',
-      });
+      return res.status(400).json({ message: 'Reset code is invalid or expired. Request a new code.' });
     }
 
     user.password = await bcrypt.hash(newPassword, 10);
     await user.save();
-    await PasswordResetOtp.deleteOne({ _id: record._id });
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     console.error('Password reset OTP error:', err);
@@ -608,45 +650,12 @@ router.post('/reset-password-by-otp', async (req, res) => {
   }
 });
 
-// Reset password with token
-router.post('/reset-password', async (req, res) => {
-  try {
-    const { token, newPassword } = req.body;
-    if (!token || !newPassword) {
-      return res.status(400).json({ message: 'Token and new password are required' });
-    }
-
-    // Validate password
-    if (newPassword.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters' });
-    }
-
-    // Verify token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    if (decoded.purpose !== 'password-reset') {
-      return res.status(400).json({ message: 'Invalid token' });
-    }
-
-    const user = await User.findById(decoded.userId);
-    if (!user) return res.status(400).json({ message: 'User not found' });
-
-    // Hash new password
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    user.password = hashedPassword;
-    await user.save();
-
-    res.json({ message: 'Password reset successfully' });
-  } catch (err) {
-    console.error('Reset password error:', err);
-    if (err.name === 'TokenExpiredError') {
-      return res.status(400).json({ message: 'Reset link has expired' });
-    }
-    if (err.name === 'JsonWebTokenError') {
-      return res.status(400).json({ message: 'Invalid token' });
-    }
-    res.status(500).json({ message: 'Failed to reset password' });
-  }
-});
+// Retired token reset route. There is no token issuer in this repository and
+// JWTs would not be single-use without a server-side reset record. Keep the
+// path explicit for stale clients, but never process a caller-supplied token.
+router.post('/reset-password', (_req, res) => res.status(410).json({
+  message: 'This password reset flow has been retired. Request a verification code instead.',
+}));
 
 // Authenticated change-password (logged-in user knows their current password)
 router.post('/change-password', authMiddleware, async (req, res) => {
@@ -668,41 +677,6 @@ router.post('/change-password', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error('[change-password]', err);
     res.status(500).json({ message: 'Failed to change password' });
-  }
-});
-
-// OTP-verified password reset (mobile forgot-password flow)
-// The client generates + sends the OTP itself (EmailJS / Semaphore) and verifies
-// it locally. After verification it hits this endpoint to persist the new password.
-router.post('/change-password-by-contact', async (req, res) => {
-  try {
-    const { contact, newPassword } = req.body;
-    if (!contact || !newPassword) {
-      return res.status(400).json({ message: 'contact and newPassword are required' });
-    }
-    if (newPassword.length < 8) {
-      return res.status(400).json({ message: 'Password must be at least 8 characters' });
-    }
-
-    const normalized = contact.trim().toLowerCase();
-    const cleanPhone  = contact.replace(/\D/g, '');
-
-    const user = await User.findOne({
-      $or: [
-        { email: normalized },
-        { contactNumber: { $in: [contact.trim(), cleanPhone, `+${cleanPhone}`] } },
-      ],
-    });
-
-    if (!user) return res.status(404).json({ message: 'No account found with this contact' });
-
-    user.password = await bcrypt.hash(newPassword, 10);
-    await user.save();
-
-    res.json({ ok: true, message: 'Password updated successfully' });
-  } catch (err) {
-    console.error('[change-password-by-contact]', err);
-    res.status(500).json({ message: 'Failed to update password' });
   }
 });
 

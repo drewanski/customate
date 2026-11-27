@@ -54,18 +54,18 @@ async function testFrontendIntegration() {
       console.log('\n2. Testing order scheduling...');
       console.log('Scheduling order:', testOrder._id);
       
-      const scheduleData = {
+      const schedulePayload = {
         productionDate: new Date().toISOString().split('T')[0],
         productionNotes: 'Frontend integration test',
         productionPriority: 'high',
         assignedTo: null
       };
       
-      console.log('Sending data:', scheduleData);
+      console.log('Sending data:', schedulePayload);
       
       const result = await apiRequest(`/production-public/${testOrder._id}/schedule`, {
         method: 'PUT',
-        body: JSON.stringify(scheduleData)
+        body: JSON.stringify(schedulePayload)
       });
       
       console.log('✅ Scheduling successful!');
