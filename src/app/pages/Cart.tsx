@@ -2,6 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../hooks/useCart';
 import { formatPeso } from '../utils/format';
+import { getProductThumbnail } from '../utils/productThumbnail';
 import { ShoppingBag, Minus, Plus, Trash2, ArrowRight, Tag, Truck, ShieldCheck, ChevronLeft, Info, Zap } from 'lucide-react';
 import { estimateOrderTotal, formatPeso as fmtPeso } from '../utils/pricing';
 
@@ -95,7 +96,7 @@ export function Cart() {
                         to the base product photo only when no snapshot exists. */}
                     <div className="relative shrink-0 w-20 h-20 md:w-28 md:h-28 rounded-xl overflow-hidden bg-gradient-to-br from-slate-50 to-blue-50/50 border border-slate-100">
                       <img
-                        src={(item.customization as any).previewImage || item.product.image}
+                        src={(item.customization as any).previewImage || getProductThumbnail(item.product)}
                         alt={item.product.name}
                         className="w-full h-full object-contain"
                       />

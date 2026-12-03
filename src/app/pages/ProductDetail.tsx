@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiRequest } from '../api';
+import { getProductThumbnail } from '../utils/productThumbnail';
 import {
   Palette, Sparkles, Box, Zap, ShieldCheck, ChevronLeft,
   ShoppingCart, Minus, Plus, Package, ArrowRight, Star,
@@ -102,7 +103,8 @@ export function ProductDetail() {
   const lowStock = inStock && available <= 5;
   // Build a small thumbnail list — for now just repeats the same image; if your
   // product schema adds an `images` array later, swap to that.
-  const thumbnails = [product.image, product.image, product.image, product.image];
+  const image = getProductThumbnail(product);
+  const thumbnails = [image, image, image, image];
 
   return (
     <div className="bg-gradient-to-b from-slate-50 to-white min-h-screen">

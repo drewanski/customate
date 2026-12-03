@@ -9,6 +9,7 @@ import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest, getProfile, validateCouponCode, quoteDelivery as quoteDeliveryApi } from '../api';
 import { formatPeso } from '../utils/format';
+import { getProductThumbnail } from '../utils/productThumbnail';
 import { estimateOrderTotal } from '../utils/pricing';
 import { MapPin, Phone, User as UserIcon, ChevronDown, Check, Wallet, Smartphone, Landmark, Loader2, ShoppingCart, Truck, CreditCard, Package, ShieldCheck, Lock, Clock, Tag, ChevronLeft, BadgeCheck } from 'lucide-react';
 
@@ -760,7 +761,7 @@ export function Checkout() {
                   <div key={item.id} className="flex gap-3 p-3 rounded-xl bg-slate-50/60 border border-slate-100 hover:border-slate-200 transition-colors">
                     <div className="shrink-0 w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-white border border-slate-100">
                       <img
-                        src={item.product.image}
+                        src={getProductThumbnail(item.product)}
                         alt={item.product.name}
                         className="w-full h-full object-cover"
                       />

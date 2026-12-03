@@ -5,6 +5,7 @@ import { Search, X, Package, Sparkles, ArrowUpDown, AlertCircle } from 'lucide-r
 import { formatPeso } from '../utils/format';
 import { productPriceRange } from '../utils/pricing';
 import { matchesProductSearch } from '../utils/productSearch';
+import { getProductThumbnail } from '../utils/productThumbnail';
 import { Pagination, usePagination } from '../components/Pagination';
 
 function getStartingPrice(product: any): number {
@@ -221,7 +222,7 @@ export function ProductCatalog() {
                   {/* Image */}
                   <div className="relative aspect-square overflow-hidden bg-slate-50">
                     <img
-                      src={product.image}
+                      src={getProductThumbnail(product)}
                       alt={product.name}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />

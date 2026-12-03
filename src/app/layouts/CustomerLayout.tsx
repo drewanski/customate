@@ -4,6 +4,7 @@ import { ShoppingCart, User, Search, X, Clock3, ArrowUpRight, Trash2, Sparkles }
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../api';
+import { getProductThumbnail } from '../utils/productThumbnail';
 import { formatPeso } from '../utils/format';
 import { Chatbot } from '../components/Chatbot';
 import { NotificationBell } from '../components/NotificationBell';
@@ -309,7 +310,7 @@ export function CustomerLayout() {
                         className="flex items-center gap-3 rounded-xl border border-slate-200 p-2 text-left hover:border-blue-300 hover:bg-blue-50 transition-colors"
                       >
                         <img
-                          src={product.image || '/logo.png'}
+                          src={getProductThumbnail(product) || '/logo.png'}
                           alt=""
                           className="w-14 h-14 rounded-lg object-cover bg-slate-100 shrink-0"
                         />
