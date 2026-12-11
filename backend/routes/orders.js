@@ -487,6 +487,47 @@ router.post('/', authMiddleware, async (req, res) => {
         }
       }
 
+      // Keep uploaded artwork as individually retrievable files instead of
+      // embedding large base64 images repeatedly in MongoDB. Preserve the
+      // complete layer metadata in designConfig and replace only inline image
+      // payloads with durable asset URLs (also update the legacy image field).
+      const savedArtwork = new Map();
+      const persistArtwork = async (value) => {
+        if (typeof value !== 'string' || !/^data:image\//i.test(value)) return value;
+        if (!savedArtwork.has(value)) {
+          savedArtwork.set(value, uploadImage(value, { folder: 'designs/order-elements' }));
+        }
+        return savedArtwork.get(value);
+      };
+      if (typeof customization.image === 'string' && customization.image.startsWith('data:image/')) {
+        customization = { ...customization, image: await persistArtwork(customization.image) };
+      }
+      const savedElements = customization.designConfig?.designElements;
+      let savedSettings = customization.designConfig?.settings;
+      if (savedSettings && typeof savedSettings.image === 'string' && savedSettings.image.startsWith('data:image/')) {
+        savedSettings = { ...savedSettings, image: await persistArtwork(savedSettings.image) };
+      }
+      if (Array.isArray(savedElements)) {
+        const designElements = await Promise.all(savedElements.map(async (element) => {
+          if (!element || !['image', 'icon'].includes(element.type) || typeof element.content !== 'string') return element;
+          // Keep this symbolic reference so an image is stored once even in
+          // deployments without external object storage. Staff download views
+          // resolve it from customization.image when presenting the layer.
+          if (element.content === '__CUSTOMATE_PRIMARY_IMAGE__') return element;
+          const content = await persistArtwork(element.content);
+          return content === element.content ? element : { ...element, content };
+        }));
+        customization = {
+          ...customization,
+          designConfig: { ...customization.designConfig, settings: savedSettings, designElements },
+        };
+      } else if (savedSettings !== customization.designConfig?.settings) {
+        customization = {
+          ...customization,
+          designConfig: { ...customization.designConfig, settings: savedSettings },
+        };
+      }
+
       orderItems.push({
         sku: inv.sku,
         name: inv.name,

@@ -106,9 +106,11 @@ export async function uploadBase64(base64Data, folder = 'designs', filename = nu
     };
   }
   try {
-    // Remove data:image/xxx;base64, prefix if present
-    const cleanBase64 = base64Data.replace(/^data:image\/\w+;base64,/, '');
-    const dataUri = `data:image/png;base64,${cleanBase64}`;
+    // Keep the source MIME type (PNG/JPEG/WebP/SVG). Re-labelling every
+    // payload as PNG can corrupt the original artwork when saving layers.
+    const dataUri = /^data:image\//i.test(base64Data)
+      ? base64Data
+      : `data:image/png;base64,${base64Data.replace(/^data:[^;]+;base64,/i, '')}`;
 
     const result = await cloudinary.uploader.upload(dataUri, {
       folder: `customate/${folder}`,
