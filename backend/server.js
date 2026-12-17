@@ -48,6 +48,7 @@ import systemConfigRoutes from './routes/systemConfig.js';
 import returnsRoutes from './routes/returns.js';
 import chatRoutes from './routes/chat.js';
 import pricingRoutes from './routes/pricing.js';
+import contactRoutes from './routes/contact.js';
 import NotificationService from './services/notificationService.js';
 import { expireStaleReservations } from './services/inventory.js';
 import { describeMailProvider } from './services/mailer.js';
@@ -275,6 +276,7 @@ app.use('/api/chat', chatRoutes);
 app.use('/api/pricing', pricingRoutes);
 app.use('/api/paymongo', paymongoRoutes);
 app.use('/api/chatbot', chatbotRoutes);
+app.use('/api/contact', contactRoutes);
 
 app.get('/api/test', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 

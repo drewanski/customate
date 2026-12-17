@@ -31,7 +31,7 @@ const FROM_NAME = process.env.MAIL_FROM_NAME || 'CustoMate';
  *
  * Required: { to, subject, html | text }
  */
-export async function sendMail({ to, subject, html, text, from }) {
+export async function sendMail({ to, subject, html, text, from, replyTo }) {
   if (!to || !subject || (!html && !text)) {
     throw new Error('sendMail: to, subject, and html|text are required');
   }
@@ -39,21 +39,21 @@ export async function sendMail({ to, subject, html, text, from }) {
 
   // 1) Brevo HTTPS API — preferred for Render free tier.
   if (process.env.BREVO_API_KEY) {
-    return sendViaBrevo({ to, subject, html, text, from: sender });
+    return sendViaBrevo({ to, subject, html, text, from: sender, replyTo });
   }
   // 2) Resend HTTPS API
   if (process.env.RESEND_API_KEY) {
-    return sendViaResend({ to, subject, html, text, from: sender });
+    return sendViaResend({ to, subject, html, text, from: sender, replyTo });
   }
   // 3) Local nodemailer SMTP
   if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-    return sendViaNodemailer({ to, subject, html, text, from: sender });
+    return sendViaNodemailer({ to, subject, html, text, from: sender, replyTo });
   }
   throw new Error('No mail provider configured (set BREVO_API_KEY, RESEND_API_KEY, or SMTP_USER+SMTP_PASS)');
 }
 
 // ─── Brevo (Sendinblue) HTTPS API ─────────────────────────────────────
-async function sendViaBrevo({ to, subject, html, text, from }) {
+async function sendViaBrevo({ to, subject, html, text, from, replyTo }) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -67,6 +67,7 @@ async function sendViaBrevo({ to, subject, html, text, from }) {
       body: JSON.stringify({
         sender: { name: FROM_NAME, email: from },
         to: [{ email: to }],
+        ...(replyTo ? { replyTo: { email: replyTo } } : {}),
         subject,
         htmlContent: html || `<pre>${escapeHtml(text || '')}</pre>`,
         textContent: text || stripHtml(html || ''),
@@ -84,7 +85,7 @@ async function sendViaBrevo({ to, subject, html, text, from }) {
 }
 
 // ─── Resend HTTPS API ─────────────────────────────────────────────────
-async function sendViaResend({ to, subject, html, text, from }) {
+async function sendViaResend({ to, subject, html, text, from, replyTo }) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
@@ -97,6 +98,7 @@ async function sendViaResend({ to, subject, html, text, from }) {
       body: JSON.stringify({
         from: `${FROM_NAME} <${from}>`,
         to: [to],
+        ...(replyTo ? { reply_to: replyTo } : {}),
         subject,
         html: html || undefined,
         text: text || undefined,
@@ -114,7 +116,7 @@ async function sendViaResend({ to, subject, html, text, from }) {
 }
 
 // ─── nodemailer SMTP (local dev or non-Render hosts) ──────────────────
-async function sendViaNodemailer({ to, subject, html, text, from }) {
+async function sendViaNodemailer({ to, subject, html, text, from, replyTo }) {
   const transport = nodemailer.createTransport({
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: Number(process.env.SMTP_PORT) || 587,
@@ -126,7 +128,7 @@ async function sendViaNodemailer({ to, subject, html, text, from }) {
     socketTimeout: 12000,
   });
   await Promise.race([
-    transport.sendMail({ from, to, subject, html, text }),
+    transport.sendMail({ from, to, subject, html, text, replyTo }),
     new Promise((_, reject) => setTimeout(() => reject(new Error('SMTP send timed out after 15s')), 15000)),
   ]);
   return { ok: true, provider: 'smtp' };

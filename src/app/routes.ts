@@ -31,6 +31,8 @@ const NotFound = lazy(() => import('./pages/NotFound').then((m) => ({ default: m
 const Privacy = lazy(() => import('./pages/Privacy').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/Terms').then((m) => ({ default: m.Terms })));
 const Shipping = lazy(() => import('./pages/Shipping').then((m) => ({ default: m.Shipping })));
+const Contact = lazy(() => import('./pages/Contact').then((m) => ({ default: m.Contact })));
+const FAQ = lazy(() => import('./pages/FAQ').then((m) => ({ default: m.FAQ })));
 
 // Auth (single file, multiple exports)
 const Login = lazy(() => import('./pages/Auth').then((m) => ({ default: m.Login })));
@@ -176,6 +178,8 @@ export const router = createBrowserRouter([
       { path: 'privacy', Component: withSuspense(Privacy) },
       { path: 'terms', Component: withSuspense(Terms) },
       { path: 'shipping', Component: withSuspense(Shipping) },
+      { path: 'contact', Component: withSuspense(Contact) },
+      { path: 'faq', Component: withSuspense(FAQ) },
       // 404 catch-all for unknown URLs within the customer layout
       { path: '*', Component: withSuspense(NotFound) },
     ],

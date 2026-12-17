@@ -225,8 +225,8 @@ export function CustomerLayout() {
             <div>
               <h3 className="font-semibold text-gray-900 mb-3">Support</h3>
               <ul className="text-sm text-gray-600 space-y-2">
-                <li><a href="#" className="hover:text-blue-600">Contact Us</a></li>
-                <li><a href="#" className="hover:text-blue-600">FAQ</a></li>
+                <li><Link to="/contact" className="hover:text-blue-600">Contact Us</Link></li>
+                <li><Link to="/faq" className="hover:text-blue-600">FAQ</Link></li>
                 <li><Link to="/shipping" className="hover:text-blue-600">Shipping</Link></li>
               </ul>
             </div>

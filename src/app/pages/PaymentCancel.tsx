@@ -20,8 +20,7 @@ export function PaymentCancel() {
   };
 
   const handleContactSupport = () => {
-    // Could open a chat or navigate to contact page
-    navigate('/dashboard');
+    navigate('/contact');
   };
 
   return (
