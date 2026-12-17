@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   Package,
   User as UserIcon,
+  Filter,
 } from 'lucide-react';
 import {
   getDeliveryCalendar,
@@ -17,6 +18,7 @@ import {
   getProductionSchedule,
   getProductionQueue,
   bulkScheduleOrders,
+  getOverdueOrders,
 } from '../api';
 import { formatPeso } from '../utils/format';
 import { ScheduleOrderModal } from '../components/production/ScheduleOrderModal';
@@ -70,6 +72,16 @@ export function AdminCalendar() {
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleModalOrder, setScheduleModalOrder] = useState<any | null>(null);
   const [bulkScheduling, setBulkScheduling] = useState(false);
+  // Overdue orders — fetched once, independent of the visible month, because
+  // overdue state is "past delivery date globally", not "in this month".
+  const [overdue, setOverdue] = useState<{ count: number; orders: any[] }>({ count: 0, orders: [] });
+  const [overdueOpen, setOverdueOpen] = useState(false);
+  // Priority-queue filter — lets admin focus on one urgency tier at a time.
+  // 'all' is the default; any other value hides the rest.
+  const [tierFilter, setTierFilter] = useState<'all' | 'priority' | 'rush' | 'express' | 'standard'>('all');
+  // Validation error banner — surfaced when past-date scheduling is
+  // attempted (Use Case alternative-flow requirement).
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const from = month;
   const to = endOfMonth(month);
@@ -95,11 +107,13 @@ export function AdminCalendar() {
       getPriorityQueue(),
       getProductionSchedule({ from: ymd(scheduleFrom), to: ymd(scheduleTo) }),
       getProductionQueue(),
+      getOverdueOrders(),
     ])
-      .then(([cal, q, sched, pq]: any) => {
+      .then(([cal, q, sched, pq, od]: any) => {
         setCalendar(cal);
         setQueue(Array.isArray(q) ? q : []);
         setSchedule(sched);
+        setOverdue(od && typeof od === 'object' ? od : { count: 0, orders: [] });
         // Production queue returns both pending and approved-unscheduled.
         // The "pending strip" should show orders that need a date assigned.
         const list = Array.isArray(pq) ? pq : pq?.queue || pq?.orders || [];
@@ -123,12 +137,14 @@ export function AdminCalendar() {
       getPriorityQueue(),
       getProductionSchedule({ from: ymd(scheduleFrom), to: ymd(scheduleTo) }),
       getProductionQueue(),
+      getOverdueOrders(),
     ])
-      .then(([cal, q, sched, pq]: any) => {
+      .then(([cal, q, sched, pq, od]: any) => {
         if (cancelled) return;
         setCalendar(cal);
         setQueue(Array.isArray(q) ? q : []);
         setSchedule(sched);
+        setOverdue(od && typeof od === 'object' ? od : { count: 0, orders: [] });
         const list = Array.isArray(pq) ? pq : pq?.queue || pq?.orders || [];
         setPendingOrders(
           list.filter(
@@ -194,8 +210,39 @@ export function AdminCalendar() {
   const handleDropToDay = async (date: Date) => {
     if (selectedIds.size === 0) return;
     const targetDate = ymd(date);
-    if (!window.confirm(`Schedule ${selectedIds.size} order${selectedIds.size === 1 ? '' : 's'} to ${targetDate}?`)) return;
+    // ─── Validation (Use Case alternative flow: "Invalid date is entered.
+    // System displays validation errors.") ──────────────────────────────
+    // Past dates are rejected — can't run production in the past.
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const chosen = new Date(targetDate + 'T00:00:00');
+    if (chosen.getTime() < today.getTime()) {
+      setValidationError(
+        `Can't schedule production to ${targetDate} — the date is already in the past.`,
+      );
+      // Clear after 5s so the banner doesn't linger.
+      window.setTimeout(() => setValidationError(null), 5000);
+      return;
+    }
+    // Sunday is a non-working day for most Philippine print shops. Warn
+    // (but don't block — the admin may know their shop is open).
+    if (chosen.getDay() === 0) {
+      if (
+        !window.confirm(
+          `${targetDate} is a Sunday — are you sure production runs that day? Click OK to schedule anyway.`,
+        )
+      ) {
+        return;
+      }
+    } else if (
+      !window.confirm(
+        `Schedule ${selectedIds.size} order${selectedIds.size === 1 ? '' : 's'} to ${targetDate}?`,
+      )
+    ) {
+      return;
+    }
     setBulkScheduling(true);
+    setValidationError(null);
     try {
       await bulkScheduleOrders({
         orderIds: Array.from(selectedIds),
@@ -204,7 +251,8 @@ export function AdminCalendar() {
       setSelectedIds(new Set());
       reload();
     } catch (err: any) {
-      window.alert('Schedule failed: ' + (err?.message || 'unknown error'));
+      setValidationError('Schedule failed: ' + (err?.message || 'unknown error'));
+      window.setTimeout(() => setValidationError(null), 5000);
     } finally {
       setBulkScheduling(false);
     }
@@ -269,6 +317,32 @@ export function AdminCalendar() {
     ? daysByKey.get(selectedDay)?.orders || []
     : [];
 
+  // Priority queue after the tier filter. 'all' keeps everything so admins
+  // see the full workload; the chips below collapse the list to a single
+  // tier for focused triage (e.g. "just show me the priority ones").
+  const filteredQueue = useMemo(
+    () =>
+      tierFilter === 'all'
+        ? queue
+        : queue.filter((o: any) => (o.urgencyTier || 'standard') === tierFilter),
+    [queue, tierFilter],
+  );
+
+  // "Jump to today" collapses two clicks of the back/forward chevrons into
+  // one button — handy when the admin has wandered a few months out and
+  // needs to come back to the current pipeline.
+  const jumpToToday = () => {
+    const today = new Date();
+    setMonth(startOfMonth(today));
+    setSelectedDay(ymd(today));
+    setTimeout(() => {
+      document.getElementById('calendar-day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  };
+
+  // Today's ymd — used repeatedly for past-day styling.
+  const todayYmd = ymd(new Date());
+
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="max-w-7xl mx-auto px-6 py-8">
@@ -282,8 +356,95 @@ export function AdminCalendar() {
           </p>
         </div>
 
-        {/* KPI tiles */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        {/* ─── Overdue banner ─────────────────────────────────────────────
+            The single highest-priority signal for the production team. If
+            there's any active order whose requested delivery date is already
+            in the past, the admin needs to see that FIRST — before browsing
+            the month. Click to expand the full list. */}
+        {overdue.count > 0 && (
+          <div className="mb-4 rounded-2xl border-2 border-rose-300 bg-gradient-to-r from-rose-50 to-red-50 shadow-sm overflow-hidden">
+            <button
+              onClick={() => setOverdueOpen((v) => !v)}
+              className="w-full flex items-center justify-between px-5 py-3 text-left hover:bg-rose-100/50 transition"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-md animate-pulse">
+                  <AlertTriangle className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="font-black text-rose-900 text-sm">
+                    {overdue.count} order{overdue.count === 1 ? '' : 's'} past due delivery date
+                  </p>
+                  <p className="text-xs text-rose-700 font-semibold mt-0.5">
+                    These are at risk of SLA breach — triage them first.
+                  </p>
+                </div>
+              </div>
+              <span className="text-xs font-bold text-rose-800 bg-white px-3 py-1.5 rounded-full border border-rose-200">
+                {overdueOpen ? 'Hide' : 'Show list'}
+              </span>
+            </button>
+            {overdueOpen && (
+              <div className="border-t border-rose-200 bg-white/60 divide-y divide-rose-100 max-h-72 overflow-y-auto">
+                {overdue.orders.slice(0, 20).map((o: any) => {
+                  const meta = TIER_META[o.urgencyTier || 'standard'];
+                  return (
+                    <Link
+                      key={o.id || o._id}
+                      to={`/admin/orders?id=${o.id || o._id}`}
+                      className="flex items-center gap-3 px-5 py-2.5 hover:bg-rose-100/60 transition"
+                    >
+                      <span
+                        className="inline-flex items-center justify-center min-w-[42px] h-6 px-2 rounded-full text-[10px] font-black text-white"
+                        style={{ backgroundColor: '#dc2626' }}
+                      >
+                        {o.daysLate}d LATE
+                      </span>
+                      <span
+                        className="text-[10px] uppercase tracking-wider font-black"
+                        style={{ color: meta.color }}
+                      >
+                        {meta.label}
+                      </span>
+                      <span className="text-xs font-bold text-slate-900">
+                        #{String(o.id || o._id).slice(-6)}
+                      </span>
+                      <span className="text-xs text-slate-700 truncate flex-1">
+                        {o.customerName || o.customer?.name || 'Customer'}
+                      </span>
+                      <span className="text-xs text-slate-500">
+                        due {o.requestedDeliveryDate ? new Date(o.requestedDeliveryDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '—'}
+                      </span>
+                    </Link>
+                  );
+                })}
+                {overdue.orders.length > 20 && (
+                  <p className="px-5 py-2 text-[11px] text-rose-700 font-semibold italic">
+                    + {overdue.orders.length - 20} more — open each to triage.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Inline validation error — triggered by past-date scheduling
+            attempts (Use Case alternative flow). Auto-dismisses after 5s. */}
+        {validationError && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 shadow-sm">
+            <AlertTriangle className="w-4 h-4 text-amber-700 flex-shrink-0" />
+            <p className="text-sm font-bold text-amber-900">{validationError}</p>
+            <button
+              onClick={() => setValidationError(null)}
+              className="ml-auto text-[11px] font-bold text-amber-700 hover:text-amber-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* KPI tiles — tiers + overdue */}
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
           {(['priority', 'rush', 'express', 'standard'] as const).map((tier) => {
             const meta = TIER_META[tier];
             const Icon = meta.icon;
@@ -312,6 +473,38 @@ export function AdminCalendar() {
               </div>
             );
           })}
+          {/* Overdue tile — matches the banner above but offers a single
+              glance count that persists even when the banner is hidden. */}
+          <button
+            onClick={() => setOverdueOpen((v) => !v)}
+            disabled={overdue.count === 0}
+            className={`text-left bg-white rounded-2xl border p-4 shadow-sm transition ${
+              overdue.count > 0
+                ? 'border-rose-300 hover:border-rose-400 hover:shadow-md cursor-pointer'
+                : 'border-slate-200'
+            }`}
+          >
+            <div className="flex items-center gap-2 mb-1">
+              <div
+                className="w-7 h-7 rounded-lg flex items-center justify-center"
+                style={{
+                  backgroundColor: overdue.count > 0 ? '#dc262620' : '#64748b20',
+                  color: overdue.count > 0 ? '#dc2626' : '#64748b',
+                }}
+              >
+                <AlertTriangle className="w-3.5 h-3.5" />
+              </div>
+              <p className="text-[10px] uppercase tracking-wider font-bold text-slate-500">
+                Overdue
+              </p>
+            </div>
+            <p className={`text-2xl font-black ${overdue.count > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+              {overdue.count}
+            </p>
+            <p className="text-[10px] text-slate-500 font-semibold">
+              past delivery date
+            </p>
+          </button>
         </div>
 
         {/* ─── Pending-orders strip ─────────────────────────────────────
@@ -404,6 +597,18 @@ export function AdminCalendar() {
               <div className="flex items-center gap-2">
                 <CalendarIcon className="w-4 h-4 text-slate-500" />
                 <h2 className="font-black text-slate-900 text-base">{monthLabel}</h2>
+                {/* Jump-to-today — only visible when the admin is already
+                    off the current month (saves a chip of real estate). */}
+                {(month.getMonth() !== new Date().getMonth() ||
+                  month.getFullYear() !== new Date().getFullYear()) && (
+                  <button
+                    onClick={jumpToToday}
+                    className="ml-1 text-[11px] font-black text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-full px-2.5 py-1"
+                    title="Jump to this month and select today"
+                  >
+                    Today
+                  </button>
+                )}
               </div>
               <button
                 onClick={() => {
@@ -452,8 +657,17 @@ export function AdminCalendar() {
                 const tier = cell.data?.highestTier;
                 const meta = tier ? TIER_META[tier] : null;
                 const count = cell.data?.counts?.total || 0;
-                const isToday = ymd(cell.date) === ymd(new Date());
-                const isSelected = selectedDay === ymd(cell.date);
+                const cellYmd = ymd(cell.date);
+                const isToday = cellYmd === todayYmd;
+                const isSelected = selectedDay === cellYmd;
+                // Past days get a subtle grey wash so the admin sees at a
+                // glance that scheduling isn't possible (and the past-date
+                // validation would reject a drop there).
+                const isPast = cell.inMonth && cellYmd < todayYmd;
+                // Sunday — most PH print shops don't operate Sundays. Not
+                // blocked, just visually marked (the drop handler also
+                // asks for confirmation before scheduling a Sunday).
+                const isSunday = cell.date.getDay() === 0;
 
                 // Production-span data: orders whose [productionDate ..
                 // productionDueDate] range covers this day. Used to paint
@@ -497,10 +711,14 @@ export function AdminCalendar() {
                           ? 'cursor-pointer hover:brightness-95'
                           : hasProduction
                             ? 'bg-gradient-to-br from-blue-50/70 via-white to-indigo-50/40 cursor-pointer hover:brightness-95'
-                            : 'hover:bg-slate-50 cursor-pointer'
+                            : isSunday
+                              ? 'bg-slate-100/60 hover:bg-slate-200/60 cursor-pointer'
+                              : 'hover:bg-slate-50 cursor-pointer'
                         : 'bg-slate-50/50 text-slate-300'
-                    } ${isSelected ? 'ring-2 ring-blue-500 ring-inset z-10' : ''} ${
-                      dropMode ? 'ring-2 ring-blue-400 ring-offset-1 ring-offset-white hover:ring-blue-600 z-10' : ''
+                    } ${isPast && !meta ? 'opacity-55 saturate-50' : ''} ${isToday ? 'ring-2 ring-blue-600 ring-inset' : ''} ${
+                      isSelected && !isToday ? 'ring-2 ring-blue-500 ring-inset z-10' : ''
+                    } ${
+                      dropMode && !isPast ? 'ring-2 ring-blue-400 ring-offset-1 ring-offset-white hover:ring-blue-600 z-10' : ''
                     }`}
                     title={
                       dropMode
@@ -560,20 +778,49 @@ export function AdminCalendar() {
               <div className="flex items-center gap-2">
                 <Flame className="w-4 h-4 text-rose-600" />
                 <h2 className="font-black text-slate-900 text-base">Priority queue</h2>
+                <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
+                  {filteredQueue.length}
+                  {tierFilter !== 'all' && queue.length !== filteredQueue.length ? ` of ${queue.length}` : ''}
+                </span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 Sorted by urgency, then due date.
               </p>
+              {/* Tier filter chips — admin can focus on a single urgency
+                  level without scrolling past the lower tiers. */}
+              <div className="flex items-center gap-1 mt-2 flex-wrap">
+                <Filter className="w-3 h-3 text-slate-400" />
+                {(['all', 'priority', 'rush', 'express', 'standard'] as const).map((tier) => {
+                  const active = tierFilter === tier;
+                  const meta = tier === 'all' ? null : TIER_META[tier];
+                  return (
+                    <button
+                      key={tier}
+                      onClick={() => setTierFilter(tier)}
+                      className={`text-[10px] font-black px-2 py-1 rounded-full transition border ${
+                        active
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-white text-slate-600 border-slate-200 hover:border-slate-400'
+                      }`}
+                      style={active && meta ? { backgroundColor: meta.color, borderColor: meta.color } : undefined}
+                    >
+                      {tier === 'all' ? 'All' : meta?.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             <div className="max-h-[600px] overflow-y-auto p-3 space-y-2">
               {loading && queue.length === 0 ? (
                 <p className="text-xs text-slate-500 text-center py-8">Loading…</p>
-              ) : queue.length === 0 ? (
+              ) : filteredQueue.length === 0 ? (
                 <p className="text-xs text-slate-500 text-center py-8 italic">
-                  Production queue is clear.
+                  {tierFilter === 'all'
+                    ? 'Production queue is clear.'
+                    : `No ${TIER_META[tierFilter].label.toLowerCase()} orders in the queue.`}
                 </p>
               ) : (
-                queue.slice(0, 40).map((o) => {
+                filteredQueue.slice(0, 40).map((o) => {
                   const meta = TIER_META[o.urgencyTier || 'standard'];
                   const Icon = meta.icon;
                   const due = o.requestedDeliveryDate

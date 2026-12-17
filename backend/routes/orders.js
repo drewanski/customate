@@ -1046,19 +1046,43 @@ router.put('/:id/status', authMiddleware, adminMiddleware, async (req, res) => {
     }
 
     // ─── Auto-assign on approval ──────────────────────────────────────
-    // If the system has auto-assign enabled and an order is transitioning
-    // into approved/in_production WITHOUT an existing assignee, pick the
-    // production_staff user with the lowest current load. Falls back
-    // silently when no staff exists — admin can still assign manually.
-    if ((status === 'approved' || status === 'in_production') && !order.assignedTo) {
+    // Fires on every transition that commits the order to the floor:
+    //   downpayment_paid → staff sees it in their inbox as soon as the
+    //                      deposit clears, giving lead time before formal
+    //                      approval. For the quotation flow this is the
+    //                      earliest moment we know production will run.
+    //   approved         → classic-flow entry point to the floor.
+    //   in_production    → fallback for orders that skipped approval.
+    //
+    // Routing policy:
+    //   * autoAssignEnabled=true AND ≥1 staff → pick lowest load.
+    //   * autoAssignEnabled=false AND EXACTLY 1 active staff → still route
+    //     to them (single-operator fallback). There's no decision for the
+    //     admin to make, so forcing a toggle is pure busywork.
+    //   * Otherwise → leave unassigned; admin can pick manually.
+    if (
+      (status === 'downpayment_paid' || status === 'approved' || status === 'in_production') &&
+      !order.assignedTo
+    ) {
       try {
         const { default: SystemConfig } = await import('../models/SystemConfig.js');
         const cfg = await SystemConfig.getOrCreate();
-        if (cfg.autoAssignEnabled) {
-          const candidates = await User.find({ role: 'production_staff', status: 'active' })
-            .select('_id name')
-            .lean();
-          if (candidates.length > 0) {
+        const candidates = await User.find({ role: 'production_staff', status: 'active' })
+          .select('_id name')
+          .lean();
+        // Single-operator fallback — one staff member, always route to
+        // them, regardless of the autoAssignEnabled toggle. The toggle
+        // is only meaningful when there are two or more operators to
+        // balance between.
+        const singleOperatorMode = candidates.length === 1;
+        if ((cfg.autoAssignEnabled || singleOperatorMode) && candidates.length > 0) {
+          let picked;
+          let noteSuffix;
+          if (singleOperatorMode) {
+            // Zero aggregation work needed — there's only one choice.
+            picked = candidates[0];
+            noteSuffix = 'single active operator';
+          } else {
             // Count active+queued tasks per candidate
             const ids = candidates.map((c) => c._id);
             const Order = (await import('../models/Order.js')).default;
@@ -1080,22 +1104,24 @@ router.put('/:id/status', authMiddleware, adminMiddleware, async (req, res) => {
               if (la !== lb) return la - lb;
               return (a.name || '').localeCompare(b.name || '');
             });
-            order.assignedTo = ranked[0]._id;
-            // Audit row so admin can see this was algorithmic, not manual
-            try {
-              const ProductionLog = (await import('../models/ProductionLog.js')).default;
-              await ProductionLog.create({
-                order: order._id,
-                orderRef: String(order._id).slice(-6),
-                type: 'assigned',
-                to: ranked[0]._id,
-                note: `Auto-assigned to ${ranked[0].name} (lowest load)`,
-                performedBy: req.user.userId,
-                performedByName: actor.performedByName,
-                performedByRole: req.user.role,
-              });
-            } catch {/* non-fatal */}
+            picked = ranked[0];
+            noteSuffix = 'lowest load';
           }
+          order.assignedTo = picked._id;
+          // Audit row so admin can see this was algorithmic, not manual
+          try {
+            const ProductionLog = (await import('../models/ProductionLog.js')).default;
+            await ProductionLog.create({
+              order: order._id,
+              orderRef: String(order._id).slice(-6),
+              type: 'assigned',
+              to: picked._id,
+              note: `Auto-assigned to ${picked.name} (${noteSuffix}) on ${status}`,
+              performedBy: req.user.userId,
+              performedByName: actor.performedByName,
+              performedByRole: req.user.role,
+            });
+          } catch {/* non-fatal */}
         }
       } catch (err) {
         console.warn('Auto-assign skipped:', err.message);
@@ -1943,6 +1969,48 @@ router.get('/queue/priority', authMiddleware, adminMiddleware, async (req, res) 
     res.json(orders.map((o) => toOrderDto(o)));
   } catch (err) {
     console.error('Priority queue error:', err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+/**
+ * Admin overdue orders — any active order whose requestedDeliveryDate is in
+ * the past. These are the orders at risk of SLA breach, so the calendar
+ * surfaces them in a top banner. Sorted by how many days overdue (worst
+ * first) so the admin sees the deepest misses before the near-misses.
+ *
+ * Terminal statuses (delivered/completed/cancelled/rejected/refunded) are
+ * excluded — only orders still in-flight count as "overdue".
+ */
+router.get('/delivery/overdue', authMiddleware, adminMiddleware, async (req, res) => {
+  try {
+    const now = new Date();
+    now.setUTCHours(0, 0, 0, 0);
+    const orders = await Order.find({
+      requestedDeliveryDate: { $lt: now },
+      status: { $nin: ['cancelled', 'rejected', 'completed', 'delivered', 'refunded'] },
+    })
+      .populate('customer', 'name email')
+      .lean();
+
+    // Sort by days-overdue desc so the worst offenders bubble to the top.
+    orders.sort((a, b) => {
+      const da = a.requestedDeliveryDate ? new Date(a.requestedDeliveryDate).getTime() : 0;
+      const db = b.requestedDeliveryDate ? new Date(b.requestedDeliveryDate).getTime() : 0;
+      return da - db; // earlier delivery date = MORE overdue
+    });
+
+    const withLateness = orders.map((o) => {
+      const due = o.requestedDeliveryDate ? new Date(o.requestedDeliveryDate) : null;
+      const daysLate = due
+        ? Math.max(1, Math.floor((now.getTime() - due.getTime()) / 86400000))
+        : 0;
+      return { ...toOrderDto(o), daysLate };
+    });
+
+    res.json({ count: withLateness.length, orders: withLateness });
+  } catch (err) {
+    console.error('Overdue orders error:', err);
     res.status(500).json({ message: 'Server error' });
   }
 });

@@ -653,6 +653,9 @@ export async function getDeliveryCalendar(from, to) {
 export async function getPriorityQueue() {
   return apiRequest('/orders/queue/priority');
 }
+export async function getOverdueOrders() {
+  return apiRequest('/orders/delivery/overdue');
+}
 
 // ─── Reviews ──────────────────────────────────────────────────────────────
 export async function getProductReviews(sku) {

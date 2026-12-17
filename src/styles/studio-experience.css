@@ -339,35 +339,10 @@
 .customization-studio .studio-preview-frame {
   transition: transform .18s ease;
 }
-.customization-studio .studio-print-guide {
-  position: absolute;
-  z-index: 2;
-  left: 50%;
-  top: 50%;
-  width: min(32%, 300px);
-  height: 46%;
-  transform: translate(-50%, -50%);
-  border: 2px dashed rgb(15 23 42 / 68%);
-  border-radius: 10px;
-  pointer-events: none;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-}
-.customization-studio .studio-print-guide span {
-  margin-top: -11px;
-  border-radius: 999px;
-  background: #17212b;
-  padding: 3px 8px;
-  color: #fff;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .08em;
-}
 .customization-studio .studio-floating-toolbar {
   position: absolute;
-  /* 30 is high enough to stay above the 3D canvas and the print-area guide
-     (z-2), and below every studio-level modal (z-50 or higher). At its
+  /* 30 is high enough to stay above the 3D canvas and below every
+     studio-level modal (z-50 or higher). At its
      former 90, this toolbar used to poke through modals and hints — the
      Lifestyle Preview modal, for example, was legible but couldn't dim the
      toolbar out of the way. */
@@ -457,16 +432,6 @@
   bottom: 16px !important;
   max-width: min(52%, 560px) !important;
 }
-.customization-studio .studio-print-guide {
-  height: auto;
-  max-height: 48%;
-  width: min(34%, 300px);
-}
-.customization-studio .studio-print-guide span {
-  max-width: calc(100% + 36px);
-  white-space: nowrap;
-  font-size: 8px;
-}
 .customization-studio .studio-starter-action {
   min-height: 40px;
   border: 1px solid #cbd5e1;
@@ -513,7 +478,6 @@
   .customization-studio .studio-layer-header { padding: 9px !important; }
   .customization-studio .studio-layer-drag-handle p:last-child { display: none; }
   .customization-studio .studio-floating-toolbar input[type='range'] { width: 56px; }
-  .customization-studio .studio-print-guide { width: 36%; height: auto; }
   .customization-studio .studio-preview-stage { padding-top: 7.5rem; }
   .customization-studio .studio-stepper__helper { display: none; }
   .customization-studio .studio-stepper__button { justify-content: center; gap: 6px; padding: 7px 6px; }

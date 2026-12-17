@@ -2712,11 +2712,6 @@ export function CustomizationStudio() {
           >
             {isPreview3D ? (
               <div className="studio-preview-frame w-full h-full min-h-[520px] relative">
-                {(cameraPreset === null || cameraPreset === 'front' || cameraPreset === 'back') && (
-                  <div className="studio-print-guide" aria-hidden="true" style={{ aspectRatio: `${printSpec.printWidthInches} / ${printSpec.printHeightInches}` }}>
-                    <span>{printSpec.printAreaLabel} — max {printSpec.printWidthInches} × {printSpec.printHeightInches} in</span>
-                  </div>
-                )}
                 <ErrorBoundary showErrorDetails>
                   <WebGLCheck>
                     <ProductCustomizer3D

@@ -19,10 +19,15 @@ const systemConfigSchema = new mongoose.Schema({
   key: { type: String, default: 'default', unique: true, index: true },
 
   // ─── Auto-assignment ─────────────────────────────────────────────────
-  // When true, approving an order automatically picks the production_staff
-  // user with the lowest active-task count and assigns the order to them.
-  // When false, the admin must pick manually via the Schedule modal.
-  autoAssignEnabled: { type: Boolean, default: false },
+  // When true, approving an order (and any transition into
+  // downpayment_paid / approved / in_production) automatically picks the
+  // production_staff user with the lowest active-task count and assigns
+  // the order to them. When false, the admin must pick manually via the
+  // Schedule modal — but the single-operator fallback in orders.js still
+  // routes when there's exactly one active staff, because there's no
+  // decision to make. Default is true so a brand-new deployment with
+  // one seeded production staff auto-routes from day one.
+  autoAssignEnabled: { type: Boolean, default: true },
 
   // ─── Daily digest ───────────────────────────────────────────────────
   // When true, send the end-of-day production summary to all admin emails

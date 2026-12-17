@@ -10,6 +10,7 @@ import {
   Download,
   Search,
   ChevronLeft,
+  ChevronDown,
   Camera,
   Upload,
   Flag,
@@ -18,6 +19,8 @@ import {
   ShieldAlert,
   TimerReset,
   MessageSquare,
+  Zap,
+  Hammer,
 } from 'lucide-react';
 import { getMyTasks, advanceProductionStage, submitQcPhoto, flagBlocker } from '../api';
 import { useAuth } from '../hooks/useAuth';
@@ -277,7 +280,7 @@ export function StaffTaskBoard() {
               {user?.name ? `Hi ${user.name.split(' ')[0]}` : 'Welcome back'}
             </h1>
             <p className="text-sm md:text-base text-white/85 mt-1 max-w-2xl">
-              Move tasks across the board as you work. Submit a finished-product photo when each task is done — your manager reviews before shipping.
+              Here's what you're making today. Tap <strong>Submit for QC</strong> when a job is finished — your manager reviews the photo before shipping.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -292,146 +295,18 @@ export function StaffTaskBoard() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
-        {/* Counts */}
-        {data && (
-          <div className="grid grid-cols-3 gap-3 mb-6">
-            {COLUMNS.map((col) => {
-              const Icon = col.Icon;
-              return (
-                <div
-                  key={col.key}
-                  className={`relative overflow-hidden rounded-2xl bg-white border ${col.accent} p-4 shadow-sm`}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className={`w-9 h-9 rounded-xl ${col.bg} flex items-center justify-center ${col.tint}`}>
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider font-bold text-slate-500">{col.label}</p>
-                      <p className="text-2xl font-black text-slate-900 leading-tight">{data.counts[col.key]}</p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
-            <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-          <label htmlFor="task-search" className="sr-only">Search your assigned tasks</label>
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true" />
-            <input
-              id="task-search"
-              value={taskSearch}
-              onChange={(event) => setTaskSearch(event.target.value)}
-              placeholder="Find an order, customer, product or note"
-              className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-          <p className="text-xs font-medium text-slate-600" aria-live="polite">
-            {taskSearch.trim() ? `${Object.values(visibleTasks || {}).reduce((sum: number, list: any[]) => sum + list.length, 0)} matching tasks` : 'Assigned to you'}
-          </p>
-        </div>
-
-        {/* ASAP banner — overdue + due-today tasks across ALL columns, shown
-            at the top so staff sees the fire before they scroll the board. */}
-        {data && (() => {
-          const all = [
-            ...(data.board.todo || []),
-            ...(data.board.in_progress || []),
-          ];
-          const overdue = all.filter((t: any) => classifyDeadline(t).bucket === 'overdue');
-          const dueToday = all.filter((t: any) => classifyDeadline(t).bucket === 'due_today');
-          if (overdue.length === 0 && dueToday.length === 0) return null;
-          return (
-            <div className="mb-4 rounded-2xl border-2 border-rose-300 bg-gradient-to-r from-rose-50 to-orange-50 p-4 shadow-sm">
-              <div className="flex items-start gap-3">
-                <div className="shrink-0 w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 flex items-center justify-center text-white shadow-md animate-pulse">
-                  <AlertCircle className="w-5 h-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-black text-rose-900">
-                    {overdue.length > 0
-                      ? `${overdue.length} task${overdue.length === 1 ? '' : 's'} overdue · `
-                      : ''}
-                    {dueToday.length > 0 ? `${dueToday.length} due today` : ''}
-                  </p>
-                  <p className="text-[11px] text-rose-700 font-semibold leading-snug mt-0.5">
-                    These need your attention first. Sorted to the top of each column.
-                  </p>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Kanban */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {COLUMNS.map((col) => {
-            const raw = visibleTasks?.[col.key] || [];
-            const tasks = sortTasksForColumn(raw);
-            const Icon = col.Icon;
-            // Count how many tasks in this column need ASAP work
-            const hotCount = raw.filter((t: any) => {
-              const b = classifyDeadline(t).bucket;
-              return b === 'overdue' || b === 'due_today';
-            }).length;
-            return (
-              <div key={col.key} className={`rounded-2xl border ${col.accent} ${col.bg} p-3 min-h-[60vh]`}>
-                <div className="flex items-center justify-between mb-3 px-1">
-                  <div className="flex items-center gap-2">
-                    <Icon className={`w-4 h-4 ${col.tint}`} />
-                    <h2 className={`font-black text-sm ${col.tint}`}>{col.label}</h2>
-                    <span className="text-[10px] font-bold bg-white border border-slate-200 text-slate-600 px-1.5 py-0.5 rounded-full">
-                      {tasks.length}
-                    </span>
-                    {hotCount > 0 && col.key !== 'done' && (
-                      <span className="inline-flex items-center gap-0.5 text-[9px] font-black bg-rose-600 text-white px-1.5 py-0.5 rounded-full animate-pulse">
-                        <AlertCircle className="w-2.5 h-2.5" />
-                        {hotCount} HOT
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <p className="px-1 text-[10px] text-slate-500 font-semibold mb-3">{col.hint}</p>
-
-                <div className="space-y-2.5">
-                  {loading && tasks.length === 0 ? (
-                    <div className="text-center py-8 text-xs text-slate-500 italic">Loading…</div>
-                  ) : tasks.length === 0 ? (
-                    <div className="text-center py-12 text-xs text-slate-400 italic">Nothing here right now.</div>
-                  ) : (
-                    tasks.map((t: any) => (
-                      <TaskCard
-                        key={t._id}
-                        task={t}
-                        column={col.key}
-                        busy={busyId === String(t._id)}
-                        onAdvance={(dir) => advance(String(t._id), dir)}
-                        onSubmitQc={() => setQcModal({ orderId: String(t._id), task: t })}
-                        onFlagIssue={() => setBlockerModal({ orderId: String(t._id), task: t })}
-                      />
-                    ))
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <p className="mt-6 text-[11px] text-slate-500 text-center">
-          Your task board is private — your manager sees all tasks across the team, but you only see the ones assigned to you.
-        </p>
-      </div>
+      <ShopFloorBody
+        data={data}
+        visibleTasks={visibleTasks}
+        loading={loading}
+        error={error}
+        taskSearch={taskSearch}
+        setTaskSearch={setTaskSearch}
+        busyId={busyId}
+        onAdvance={advance}
+        onSubmitQc={(t) => setQcModal({ orderId: String(t._id), task: t })}
+        onFlagIssue={(t) => setBlockerModal({ orderId: String(t._id), task: t })}
+      />
 
       {/* Local keyframe — a gentler pulse than Tailwind's animate-pulse,
           used on hot cards so the whole card breathes instead of fading. */}
@@ -461,7 +336,697 @@ export function StaffTaskBoard() {
   );
 }
 
-// ─── Task Card ─────────────────────────────────────────────────────────
+// ─── Shop-Floor Body ────────────────────────────────────────────────────
+//
+// Replaces the old 3-column kanban. One scroll column, information-dense
+// but legible, laid out the way a production worker actually consumes it:
+//
+//   1. Overdue banner             — the fire, if any
+//   2. Compact stats strip        — active / awaiting QC / done today
+//   3. FOCUS CARD                 — the single most urgent active task,
+//                                   rendered big with a hero Submit-for-QC
+//                                   button. This is "what to work on now".
+//   4. UP NEXT                    — remaining active tasks as wide rows,
+//                                   sorted by urgency. Much more legible
+//                                   than the old narrow kanban cells.
+//   5. AWAITING QC APPROVAL       — collapsed strip. Submitted, waiting
+//                                   for manager. Rejected ones re-appear
+//                                   in Up Next with the QC-rejected banner.
+//   6. RECENTLY COMPLETED         — collapsed accordion; opt-in.
+//
+// The "To Do" column is gone — tasks auto-accept into the staff's
+// workload, so the Start Work step has nothing to decide. An approved
+// task renders in Up Next with a Start Work button inline; one tap moves
+// it to in_production without a column change.
+
+interface ShopFloorBodyProps {
+  data: BoardData | null;
+  visibleTasks: BoardData['board'] | undefined;
+  loading: boolean;
+  error: string | null;
+  taskSearch: string;
+  setTaskSearch: (v: string) => void;
+  busyId: string | null;
+  onAdvance: (orderId: string, direction: 'forward' | 'backward') => void;
+  onSubmitQc: (task: any) => void;
+  onFlagIssue: (task: any) => void;
+}
+
+function ShopFloorBody(props: ShopFloorBodyProps) {
+  const { data, visibleTasks, loading, error, taskSearch, setTaskSearch, busyId, onAdvance, onSubmitQc, onFlagIssue } = props;
+  const [doneOpen, setDoneOpen] = useState(false);
+
+  // ── Derive buckets ───────────────────────────────────────────────────
+  // Active = merge of (approved + in_production) minus anything awaiting
+  // QC (those live in their own quieter section — staff can't act on them
+  // until the manager reviews).
+  const todo = visibleTasks?.todo || [];
+  const inProg = visibleTasks?.in_progress || [];
+  const done = visibleTasks?.done || [];
+  const activeRaw = [...todo, ...inProg].filter((t: any) => t.qcStatus !== 'pending');
+  const active = sortTasksForColumn(activeRaw);
+  const awaitingQc = inProg.filter((t: any) => t.qcStatus === 'pending');
+  const [focused, ...upNext] = active;
+
+  // Done-today vs older history. Used to show the fresh stuff by default
+  // and tuck the rest behind the accordion.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const doneToday = done.filter((t: any) => {
+    const d = t.productionCompletedAt || t.qcApprovedAt || t.updatedAt;
+    return d && new Date(d).toISOString().slice(0, 10) === todayIso;
+  });
+  const doneOlder = done.filter((t: any) => !doneToday.includes(t));
+
+  // Overdue + due-today counts across everything the staff can act on.
+  const overdueCount = active.filter((t: any) => classifyDeadline(t).bucket === 'overdue').length;
+  const dueTodayCount = active.filter((t: any) => classifyDeadline(t).bucket === 'due_today').length;
+  const totalSearch = Object.values(visibleTasks || {}).reduce(
+    (sum: number, list: any[]) => sum + list.length,
+    0,
+  );
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
+      {error && (
+        <div className="mb-4 flex items-start gap-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+          <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* ── Compact stats strip ─────────────────────────────────────── */}
+      {data && (
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <StatChip
+            icon={Hammer}
+            label="Active"
+            value={active.length}
+            tint="bg-blue-50 text-blue-700 border-blue-200"
+            iconTint="text-blue-600"
+          />
+          <StatChip
+            icon={Clock}
+            label="Awaiting QC"
+            value={awaitingQc.length}
+            tint="bg-amber-50 text-amber-700 border-amber-200"
+            iconTint="text-amber-600"
+          />
+          <StatChip
+            icon={CheckCircle2}
+            label="Done today"
+            value={doneToday.length}
+            tint="bg-emerald-50 text-emerald-700 border-emerald-200"
+            iconTint="text-emerald-600"
+          />
+          <div className="ml-auto relative flex-1 min-w-[220px] max-w-md">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true" />
+            <input
+              id="task-search"
+              value={taskSearch}
+              onChange={(event) => setTaskSearch(event.target.value)}
+              placeholder="Search order, customer or product…"
+              className="w-full rounded-full border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+        </div>
+      )}
+      {taskSearch.trim() && (
+        <p className="mb-3 text-[11px] font-semibold text-slate-500" aria-live="polite">
+          {totalSearch} matching task{totalSearch === 1 ? '' : 's'}
+        </p>
+      )}
+
+      {/* ── Overdue / due-today banner ──────────────────────────────── */}
+      {(overdueCount > 0 || dueTodayCount > 0) && (
+        <div className="mb-5 rounded-2xl border-2 border-rose-300 bg-gradient-to-r from-rose-50 to-orange-50 p-3.5 shadow-sm">
+          <div className="flex items-center gap-3">
+            <div className="shrink-0 w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-orange-500 flex items-center justify-center text-white shadow-md animate-pulse">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-black text-rose-900 leading-tight">
+                {overdueCount > 0
+                  ? `${overdueCount} overdue${dueTodayCount > 0 ? ` · ${dueTodayCount} due today` : ''}`
+                  : `${dueTodayCount} due today`}
+              </p>
+              <p className="text-[11px] text-rose-700 font-semibold leading-snug mt-0.5">
+                Work on these first — they're already at the top of the list.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Loading / empty states ──────────────────────────────────── */}
+      {loading && active.length === 0 && awaitingQc.length === 0 && (
+        <div className="py-20 text-center text-sm text-slate-500 italic">Loading your tasks…</div>
+      )}
+      {!loading && active.length === 0 && awaitingQc.length === 0 && done.length === 0 && (
+        <div className="py-20 text-center">
+          <div className="inline-flex w-14 h-14 rounded-2xl bg-emerald-100 text-emerald-600 items-center justify-center mb-3">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+          <p className="text-base font-black text-slate-800">All clear — nothing on your bench.</p>
+          <p className="text-sm text-slate-500 mt-1">
+            New assignments appear here as soon as the manager approves them.
+          </p>
+        </div>
+      )}
+
+      {/* ── FOCUS CARD: the single most urgent active task ──────────── */}
+      {focused && (
+        <section className="mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Zap className="w-4 h-4 text-blue-600" />
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
+              Work on now
+            </h2>
+          </div>
+          <HeroTaskCard
+            task={focused}
+            busy={busyId === String(focused._id)}
+            onAdvance={(dir) => onAdvance(String(focused._id), dir)}
+            onSubmitQc={() => onSubmitQc(focused)}
+            onFlagIssue={() => onFlagIssue(focused)}
+          />
+        </section>
+      )}
+
+      {/* ── UP NEXT: remaining active tasks ─────────────────────────── */}
+      {upNext.length > 0 && (
+        <section className="mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Hammer className="w-4 h-4 text-slate-600" />
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700">
+              Up next
+            </h2>
+            <span className="text-[10px] font-bold bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded-full">
+              {upNext.length}
+            </span>
+          </div>
+          <div className="space-y-2.5">
+            {upNext.map((t: any) => (
+              <TaskRow
+                key={t._id}
+                task={t}
+                busy={busyId === String(t._id)}
+                onAdvance={(dir) => onAdvance(String(t._id), dir)}
+                onSubmitQc={() => onSubmitQc(t)}
+                onFlagIssue={() => onFlagIssue(t)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── AWAITING QC: submitted, waiting for manager ─────────────── */}
+      {awaitingQc.length > 0 && (
+        <section className="mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Clock className="w-4 h-4 text-amber-600" />
+            <h2 className="text-xs font-black uppercase tracking-wider text-amber-800">
+              Awaiting QC approval
+            </h2>
+            <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded-full">
+              {awaitingQc.length}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {awaitingQc.map((t: any) => (
+              <TaskRow
+                key={t._id}
+                task={t}
+                busy={busyId === String(t._id)}
+                compact
+                onAdvance={(dir) => onAdvance(String(t._id), dir)}
+                onSubmitQc={() => onSubmitQc(t)}
+                onFlagIssue={() => onFlagIssue(t)}
+              />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ── DONE: collapsed accordion ───────────────────────────────── */}
+      {done.length > 0 && (
+        <section className="mb-6">
+          <button
+            onClick={() => setDoneOpen((v) => !v)}
+            className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-white border border-slate-200 text-left hover:border-slate-300 transition"
+          >
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <span className="text-xs font-black uppercase tracking-wider text-slate-700">
+              Completed
+            </span>
+            <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded-full">
+              {doneToday.length > 0 ? `${doneToday.length} today · ` : ''}{done.length} total
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-500 ml-auto transition-transform ${doneOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+          {doneOpen && (
+            <div className="mt-3 space-y-2">
+              {[...doneToday, ...doneOlder].slice(0, 25).map((t: any) => (
+                <TaskRow
+                  key={t._id}
+                  task={t}
+                  busy={false}
+                  compact
+                  isDone
+                  onAdvance={() => {}}
+                  onSubmitQc={() => {}}
+                  onFlagIssue={() => {}}
+                />
+              ))}
+              {done.length > 25 && (
+                <p className="text-[11px] text-slate-500 italic text-center py-2">
+                  Showing the latest 25 completed orders.
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+      )}
+
+      <p className="mt-6 text-[11px] text-slate-500 text-center">
+        Your task list is private — your manager sees everyone's tasks, but you only see yours.
+      </p>
+    </div>
+  );
+}
+
+// ─── Stat Chip ─────────────────────────────────────────────────────────
+// Tiny glyph+label+count chip used across the stats strip. Replaces the
+// old three giant KPI tiles with something that actually pays for its
+// pixels.
+
+function StatChip({ icon: Icon, label, value, tint, iconTint }: {
+  icon: any;
+  label: string;
+  value: number | string;
+  tint: string;
+  iconTint: string;
+}) {
+  return (
+    <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full border ${tint} shadow-sm`}>
+      <Icon className={`w-3.5 h-3.5 ${iconTint}`} />
+      <span className="text-[11px] font-black uppercase tracking-wider">{label}</span>
+      <span className="text-sm font-black">{value}</span>
+    </div>
+  );
+}
+
+// ─── Hero Task Card ────────────────────────────────────────────────────
+// Full-width "focus" variant. Puts the one thing the worker should do
+// next center stage: big preview, big order ref, big deadline, big
+// primary action (Submit for QC — or Start work if still approved).
+
+function HeroTaskCard({ task, busy, onAdvance, onSubmitQc, onFlagIssue }: {
+  task: any;
+  busy: boolean;
+  onAdvance: (direction: 'forward' | 'backward') => void;
+  onSubmitQc: () => void;
+  onFlagIssue: () => void;
+}) {
+  const refShort = String(task._id || '').slice(-6).toUpperCase();
+  const urgency = classifyDeadline(task);
+  const items = task.items || [];
+  const first = items[0] || {};
+  const preview = first.customization?.previewImage;
+  const isApproved = task.status === 'approved';
+  const isBlocked = task.blockerStatus === 'active';
+  const isQcRejected = task.qcStatus === 'rejected';
+
+  let elapsed = task.productionTimeMinutes || 0;
+  if (task.productionLastStartedAt) {
+    const live = Math.round((Date.now() - new Date(task.productionLastStartedAt).getTime()) / 60000);
+    elapsed += Math.max(0, live);
+  }
+  const elapsedLabel = elapsed > 60 ? `${Math.floor(elapsed / 60)}h ${elapsed % 60}m` : `${elapsed}m`;
+
+  const bannerTint =
+    urgency.bucket === 'overdue'
+      ? 'from-rose-600 to-red-700'
+      : urgency.bucket === 'due_today'
+        ? 'from-amber-500 to-orange-600'
+        : urgency.bucket === 'due_tomorrow'
+          ? 'from-orange-500 to-amber-500'
+          : 'from-blue-600 to-indigo-700';
+
+  return (
+    <div className="rounded-3xl bg-white border-2 border-slate-200 shadow-xl overflow-hidden">
+      {/* Top gradient strip — colour scales with urgency */}
+      <div className={`h-1.5 bg-gradient-to-r ${bannerTint}`} />
+
+      <div className="grid md:grid-cols-[220px_1fr] gap-0">
+        {/* Left: preview image. 220px fixed column on md+, full-width on mobile */}
+        <div className="bg-slate-50 border-b md:border-b-0 md:border-r border-slate-200 flex items-center justify-center p-6">
+          {preview ? (
+            <a
+              href={preview}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-44 h-44 rounded-2xl overflow-hidden bg-white border border-slate-200 hover:border-blue-400 hover:shadow-md transition"
+            >
+              <img src={preview} alt="Design" className="w-full h-full object-contain" />
+            </a>
+          ) : (
+            <div className="w-44 h-44 rounded-2xl bg-white border border-slate-200 flex items-center justify-center text-slate-300">
+              <ImageIcon className="w-14 h-14" />
+            </div>
+          )}
+        </div>
+
+        {/* Right: details + primary action */}
+        <div className="p-5 md:p-6">
+          {/* Order ref + deadline */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] uppercase tracking-wider font-bold text-slate-500">Order</span>
+              <span className="text-xl font-black font-mono text-slate-900">#{refShort}</span>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-black uppercase tracking-wider ${urgency.tint.bg} ${urgency.tint.text} ${urgency.pulse ? 'animate-pulse' : ''}`}
+            >
+              {(urgency.bucket === 'overdue' || urgency.bucket === 'due_today') && (
+                <AlertCircle className="w-3 h-3" />
+              )}
+              {urgency.label}
+            </span>
+          </div>
+
+          <h3 className="mt-2 text-lg font-black text-slate-900 truncate">
+            {first.name || 'Custom order'}
+          </h3>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            <TagChip>×{first.quantity || 1}</TagChip>
+            {first.customization?.size && <TagChip>{first.customization.size}</TagChip>}
+            {(first.customization?.fabricLabel || first.customization?.fabric) && (
+              <TagChip>{first.customization.fabricLabel || first.customization.fabric}</TagChip>
+            )}
+            {first.customization?.placement && <TagChip>{first.customization.placement}</TagChip>}
+            {items.length > 1 && <TagChip>+{items.length - 1} more item{items.length - 1 === 1 ? '' : 's'}</TagChip>}
+          </div>
+
+          {/* Status strip */}
+          {isBlocked && (
+            <div className="mt-3 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-[12px] font-bold text-rose-700 flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4" />
+              Blocked — your manager is notified
+            </div>
+          )}
+          {isQcRejected && task.qcRejectionReason && (
+            <div className="mt-3 px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-[12px] text-rose-700">
+              <div className="flex items-center gap-2 font-bold mb-0.5">
+                <AlertTriangle className="w-4 h-4" />
+                QC rejected — please fix and re-submit
+              </div>
+              <p className="text-[11px] text-rose-600 italic">"{task.qcRejectionReason}"</p>
+            </div>
+          )}
+
+          {/* Notes + elapsed */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {!isApproved && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                <TimerReset className="w-3 h-3" />
+                {elapsedLabel} elapsed
+              </span>
+            )}
+            {task.productionNotes && (
+              <span className="text-[11px] text-slate-600 italic truncate max-w-[480px]">
+                📝 {task.productionNotes}
+              </span>
+            )}
+          </div>
+
+          {/* Per-layer downloads — defaults OPEN on the focus card so staff
+              sees every file they can save for the task they're working on
+              right now. Each layer is downloadable as original source, a
+              print-DPI PNG, or JSON specs; a single "Download everything"
+              ZIP sits at the top of the panel. */}
+          {items.length > 0 && (
+            <div className="mt-4 -mx-1">
+              <DesignAssetDownloads
+                item={first}
+                orderRef={refShort}
+                itemIndex={0}
+                defaultOpen
+              />
+            </div>
+          )}
+
+          {/* Primary + secondary actions */}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            {isApproved ? (
+              <button
+                onClick={() => onAdvance('forward')}
+                disabled={busy || isBlocked}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-black text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 shadow-lg shadow-blue-200 transition"
+              >
+                <Play className="w-4 h-4" />
+                {busy ? 'Starting…' : 'Start work'}
+              </button>
+            ) : (
+              <button
+                onClick={onSubmitQc}
+                disabled={busy || isBlocked}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 shadow-lg shadow-emerald-200 transition"
+              >
+                <Camera className="w-4 h-4" />
+                Submit for QC
+              </button>
+            )}
+            <button
+              onClick={onFlagIssue}
+              disabled={busy}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 disabled:opacity-50 transition"
+            >
+              <Flag className="w-3.5 h-3.5" /> Flag issue
+            </button>
+            {preview && (
+              <a
+                href={preview}
+                download={`task-${refShort}.png`}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 transition"
+              >
+                <Download className="w-3.5 h-3.5" /> Design file
+              </a>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Task Row (list variant) ───────────────────────────────────────────
+// Wide row-card for the Up Next list. Reuses the existing TaskCard body
+// in a horizontal layout so the list stays glanceable instead of a wall
+// of small square tiles. `compact` tightens padding for the Awaiting-QC
+// strip and for completed items.
+
+function TaskRow({ task, busy, compact, isDone, onAdvance, onSubmitQc, onFlagIssue }: {
+  task: any;
+  busy: boolean;
+  compact?: boolean;
+  isDone?: boolean;
+  onAdvance: (direction: 'forward' | 'backward') => void;
+  onSubmitQc: () => void;
+  onFlagIssue: () => void;
+}) {
+  const refShort = String(task._id || '').slice(-6).toUpperCase();
+  const urgency = classifyDeadline(task);
+  const items = task.items || [];
+  const first = items[0] || {};
+  const preview = first.customization?.previewImage;
+  const isApproved = task.status === 'approved';
+  const isBlocked = task.blockerStatus === 'active';
+  const isQcPending = task.qcStatus === 'pending';
+  const isQcRejected = task.qcStatus === 'rejected';
+  const [chatOpen, setChatOpen] = useState(false);
+
+  const ringCls = isDone
+    ? 'border-emerald-200'
+    : isBlocked
+      ? 'border-rose-300 ring-1 ring-rose-200'
+      : urgency.bucket === 'overdue'
+        ? 'border-rose-400 ring-1 ring-rose-200'
+        : urgency.bucket === 'due_today'
+          ? 'border-amber-400 ring-1 ring-amber-200'
+          : 'border-slate-200';
+
+  return (
+    <div className={`bg-white rounded-xl border ${ringCls} shadow-sm overflow-hidden`}>
+      <div className={`flex gap-3 ${compact ? 'p-3' : 'p-4'}`}>
+        {/* Preview thumbnail — 72/56 px depending on compact */}
+        {preview ? (
+          <a
+            href={preview}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`shrink-0 ${compact ? 'w-14 h-14' : 'w-[72px] h-[72px]'} rounded-lg overflow-hidden bg-slate-100 border border-slate-200 hover:border-blue-400 transition`}
+          >
+            <img src={preview} alt="Design" className="w-full h-full object-contain" />
+          </a>
+        ) : (
+          <div className={`shrink-0 ${compact ? 'w-14 h-14' : 'w-[72px] h-[72px]'} rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400`}>
+            <ImageIcon className="w-6 h-6" />
+          </div>
+        )}
+
+        {/* Middle: identity + specs */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-mono font-black text-slate-900">#{refShort}</span>
+            <span className="text-xs font-bold text-slate-700 truncate max-w-[240px]">
+              {first.name || 'Custom order'}
+            </span>
+            {!isDone && (
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${urgency.tint.bg} ${urgency.tint.text} ${urgency.pulse ? 'animate-pulse' : ''}`}
+              >
+                {(urgency.bucket === 'overdue' || urgency.bucket === 'due_today') && (
+                  <AlertCircle className="w-2.5 h-2.5" />
+                )}
+                {urgency.label}
+              </span>
+            )}
+            {isQcPending && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800">
+                <Clock className="w-2.5 h-2.5" /> Awaiting QC
+              </span>
+            )}
+            {isQcRejected && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-700">
+                <AlertTriangle className="w-2.5 h-2.5" /> QC Rejected
+              </span>
+            )}
+            {isBlocked && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-rose-100 text-rose-700">
+                <ShieldAlert className="w-2.5 h-2.5" /> Blocked
+              </span>
+            )}
+            {isDone && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800">
+                <CheckCircle2 className="w-2.5 h-2.5" /> Approved
+              </span>
+            )}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1">
+            <TagChip>×{first.quantity || 1}</TagChip>
+            {first.customization?.size && <TagChip>{first.customization.size}</TagChip>}
+            {(first.customization?.fabricLabel || first.customization?.fabric) && (
+              <TagChip>{first.customization.fabricLabel || first.customization.fabric}</TagChip>
+            )}
+            {first.customization?.placement && <TagChip>{first.customization.placement}</TagChip>}
+            {items.length > 1 && <TagChip>+{items.length - 1} more</TagChip>}
+          </div>
+          {isQcRejected && task.qcRejectionReason && (
+            <p className="mt-1.5 text-[11px] text-rose-700 italic truncate" title={task.qcRejectionReason}>
+              "{task.qcRejectionReason}"
+            </p>
+          )}
+        </div>
+
+        {/* Right: action buttons */}
+        <div className="shrink-0 flex flex-col items-end justify-between gap-2">
+          {!isDone && !isQcPending && (
+            <div className="flex items-center gap-1.5">
+              {isApproved ? (
+                <button
+                  onClick={() => onAdvance('forward')}
+                  disabled={busy || isBlocked}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-black text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 shadow-sm shadow-blue-200 transition"
+                >
+                  <Play className="w-3 h-3" /> Start
+                </button>
+              ) : (
+                <button
+                  onClick={onSubmitQc}
+                  disabled={busy || isBlocked}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 shadow-sm shadow-emerald-200 transition"
+                >
+                  <Camera className="w-3 h-3" /> Submit QC
+                </button>
+              )}
+              <button
+                onClick={onFlagIssue}
+                disabled={busy}
+                className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 disabled:opacity-50 transition"
+                title="Flag issue"
+              >
+                <Flag className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setChatOpen(true)}
+                className="p-1.5 rounded-lg text-blue-600 hover:bg-blue-50 transition"
+                title="Message customer"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+          {isQcPending && (
+            <span className="text-[11px] font-bold text-amber-700 italic">Waiting for manager</span>
+          )}
+          {task.productionDueDate && !isDone && (
+            <span className="text-[10px] text-slate-500 font-semibold">
+              Due {new Date(task.productionDueDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Per-layer downloads — tucked behind a collapsible so the row
+          stays scannable; staff expands when they need to grab a file. */}
+      {!isDone && items[0] && (
+        <div className="-mt-1 -mb-1">
+          <DesignAssetDownloads
+            item={items[0]}
+            orderRef={refShort}
+            itemIndex={0}
+          />
+        </div>
+      )}
+
+      {/* Chat modal — same one the card version used */}
+      {chatOpen && (
+        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4" onClick={() => setChatOpen(false)}>
+          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
+              <h3 className="font-bold text-slate-900 flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-blue-600" />
+                Chat for order #{refShort}
+              </h3>
+              <button onClick={() => setChatOpen(false)} className="text-slate-400 hover:text-slate-700" aria-label="Close">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <OrderChatPanel
+              orderId={String(task._id)}
+              initialOrder={task}
+              showHeader
+              heightClass="h-80"
+              hideViewOrderLink
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TagChip({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+      {children}
+    </span>
+  );
+}
+
+// ─── Task Card (legacy — kept for internal use elsewhere) ──────────────
 
 interface TaskCardProps {
   task: any;
