@@ -242,6 +242,21 @@ router.post('/phone-otp/send', async (req, res) => {
       return res.status(400).json({ message: 'Please enter a valid Philippine phone number (e.g., +639XXXXXXXXX or 09XXXXXXXXX)' });
     }
 
+    // Reject before sending OTP if an account with this phone already exists
+    const cleanPhone = normalized.replace(/\D/g, '');
+    const phoneVariants = [normalized, cleanPhone, `+${cleanPhone}`];
+    if (cleanPhone.startsWith('09') && cleanPhone.length === 11) {
+      phoneVariants.push(`+63${cleanPhone.slice(1)}`, `63${cleanPhone.slice(1)}`);
+    } else if (cleanPhone.startsWith('639') && cleanPhone.length === 12) {
+      phoneVariants.push(`0${cleanPhone.slice(2)}`);
+    }
+    const existingPhoneUser = await User.findOne({ contactNumber: { $in: phoneVariants } });
+    if (existingPhoneUser) {
+      return res.status(409).json({
+        message: 'An account with this phone number already exists. Please sign in instead.',
+      });
+    }
+
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
@@ -270,6 +285,19 @@ router.post('/phone-otp/verify', async (req, res) => {
     }
 
     const normalized = String(contactNumber).trim();
+    const cleanPhone = normalized.replace(/\D/g, '');
+    const phoneVariants = [normalized, cleanPhone, `+${cleanPhone}`];
+    if (cleanPhone.startsWith('09') && cleanPhone.length === 11) {
+      phoneVariants.push(`+63${cleanPhone.slice(1)}`, `63${cleanPhone.slice(1)}`);
+    } else if (cleanPhone.startsWith('639') && cleanPhone.length === 12) {
+      phoneVariants.push(`0${cleanPhone.slice(2)}`);
+    }
+    const existingPhoneUser = await User.findOne({ contactNumber: { $in: phoneVariants } });
+    if (existingPhoneUser) {
+      return res.status(409).json({
+        message: 'An account with this phone number already exists. Please sign in instead.',
+      });
+    }
     const record = await PhoneOtp.findOne({ contactNumber: normalized });
     if (!record) return res.status(400).json({ message: 'OTP not found' });
     if (record.verified) return res.json({ message: 'Already verified' });
@@ -312,6 +340,14 @@ router.post('/otp/send', async (req, res) => {
     const email = rawEmail.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ message: 'Please enter a valid email address' });
+    }
+
+    // Reject before sending OTP if an account with this email already exists
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(409).json({
+        message: 'An account with this email already exists. Please sign in instead.',
+      });
     }
 
     const code = Math.floor(100000 + Math.random() * 900000).toString();
@@ -393,6 +429,13 @@ router.post('/otp/verify', async (req, res) => {
     }
     const email = String(rawEmail).trim().toLowerCase();
     const code = String(rawCode).trim();
+
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      return res.status(409).json({
+        message: 'An account with this email already exists. Please sign in instead.',
+      });
+    }
 
     const record = await EmailOtp.findOne({ email });
     if (!record) return res.status(400).json({ message: 'OTP not found — request a new code' });
