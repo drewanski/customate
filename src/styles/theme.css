@@ -511,6 +511,50 @@ html.dark .customer-header button:hover { color: #f8fafc !important; }
 
 /* Editorial hero, stage, product grid — flip their cream tiles to
    quiet dark surfaces so the landing page reads in dark mode too. */
+/* Every customer page hero uses `bg-gradient-to-br from-blue-600 via-indigo-600
+   to-purple-700` with `text-white` body. Light-mode customer-experience.css
+   turns that gradient into cream; dark mode needs it back to a quiet night
+   gradient so the white H1 + chip + subtitle read against it instead of
+   drowning in cream. One rule here catches every page (Products, My Orders,
+   Dashboard, Profile, etc.) without touching JSX. */
+html.dark .customer-experience [class*="bg-gradient-to-"] {
+  background-image: none !important;
+  background: linear-gradient(135deg, #111827 0%, #1e293b 55%, #312e81 100%) !important;
+  color: #f1f5f9 !important;
+  box-shadow: none !important;
+}
+html.dark .customer-experience [class*="bg-gradient-to-"] h1,
+html.dark .customer-experience [class*="bg-gradient-to-"] h2 { color: #ffffff !important; }
+html.dark .customer-experience [class*="bg-gradient-to-"] p,
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="text-white"] { color: #cbd5e1 !important; }
+/* Chip pills ("MY ORDERS", "4 products to customize", etc.) */
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/15"],
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/20"],
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/10"] {
+  background-color: rgba(96, 165, 250, 0.22) !important;
+  color: #e0e7ff !important;
+  border-color: rgba(147, 197, 253, 0.4) !important;
+  backdrop-filter: none !important;
+}
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/15"] *,
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/20"] *,
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="bg-white/10"] * { color: #e0e7ff !important; }
+/* Action buttons in the hero (Refresh, Follow, etc.) */
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/15"],
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/20"],
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/10"] {
+  background-color: #1e293b !important;
+  color: #93c5fd !important;
+  border: 1px solid #3b82f6 !important;
+}
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/15"] *,
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/20"] *,
+html.dark .customer-experience [class*="bg-gradient-to-"] :is(button, a)[class*="bg-white/10"] * { color: #93c5fd !important; }
+/* Hide the decorative blur-blobs — they look wrong against the night gradient. */
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="blur-3xl"],
+html.dark .customer-experience [class*="bg-gradient-to-"] [class*="blur-2xl"] { display: none !important; }
+
+/* Editorial hero kept for the legacy landing block. */
 html.dark .customer-experience .editorial-hero { background: #0b1220 !important; color: #f1f5f9 !important; }
 html.dark .customer-experience .editorial-stage { background: #111827 !important; }
 html.dark .customer-experience .editorial-stage::after { background: #1f2937 !important; }
