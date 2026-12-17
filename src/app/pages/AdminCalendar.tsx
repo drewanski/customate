@@ -102,14 +102,20 @@ export function AdminCalendar() {
 
   const reload = () => {
     setLoading(true);
-    Promise.all([
+    // allSettled, not all: if the backend hasn't been redeployed yet and the
+    // new /orders/delivery/overdue endpoint returns 404, the page should
+    // still render with the other four panels instead of going blank.
+    Promise.allSettled([
       getDeliveryCalendar(from, to),
       getPriorityQueue(),
       getProductionSchedule({ from: ymd(scheduleFrom), to: ymd(scheduleTo) }),
       getProductionQueue(),
       getOverdueOrders(),
     ])
-      .then(([cal, q, sched, pq, od]: any) => {
+      .then((results) => {
+        const [cal, q, sched, pq, od] = results.map((r) =>
+          r.status === 'fulfilled' ? r.value : null,
+        ) as any;
         setCalendar(cal);
         setQueue(Array.isArray(q) ? q : []);
         setSchedule(sched);
@@ -132,15 +138,18 @@ export function AdminCalendar() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    Promise.all([
+    Promise.allSettled([
       getDeliveryCalendar(from, to),
       getPriorityQueue(),
       getProductionSchedule({ from: ymd(scheduleFrom), to: ymd(scheduleTo) }),
       getProductionQueue(),
       getOverdueOrders(),
     ])
-      .then(([cal, q, sched, pq, od]: any) => {
+      .then((results) => {
         if (cancelled) return;
+        const [cal, q, sched, pq, od] = results.map((r) =>
+          r.status === 'fulfilled' ? r.value : null,
+        ) as any;
         setCalendar(cal);
         setQueue(Array.isArray(q) ? q : []);
         setSchedule(sched);
@@ -387,7 +396,12 @@ export function AdminCalendar() {
             {overdueOpen && (
               <div className="border-t border-rose-200 bg-white/60 divide-y divide-rose-100 max-h-72 overflow-y-auto">
                 {overdue.orders.slice(0, 20).map((o: any) => {
-                  const meta = TIER_META[o.urgencyTier || 'standard'];
+                  // Defensive: backend tier label may be legacy, missing, or
+                  // a free-form string from an older record. Fall back to
+                  // the standard tier so one bad row cannot crash the page.
+                  const meta =
+                    TIER_META[o.urgencyTier as keyof typeof TIER_META] ||
+                    TIER_META.standard;
                   return (
                     <Link
                       key={o.id || o._id}

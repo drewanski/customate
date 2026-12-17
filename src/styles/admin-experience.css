@@ -77,15 +77,67 @@
   color: #1e293b;
 }
 
+/* Admin heroes: the hero cards use bg-gradient-to-* with white text designed
+   for a dark gradient; the admin theme overrides that gradient to a quiet
+   light slate panel, so we also need to force every white-on-anything token
+   back to a readable dark colour. Previously only plain `.text-white`
+   matched — `.text-white/85`, `.text-white/80`, tinted button text, etc.
+   survived as near-white on near-white and became invisible (the subtitle
+   under each hero, the pill chip text, the quiet action buttons). */
 .admin-main [class*='bg-gradient'] {
   background-image: none !important;
-  background-color: #e2e8f0 !important;
+  background-color: #eef2f7 !important;
+  background: linear-gradient(135deg, #e0e7ff 0%, #eef2ff 50%, #f5f3ff 100%) !important;
+  color: #0f172a !important;
   box-shadow: none !important;
 }
 
-.admin-main [class*='bg-gradient'] .text-white,
-.admin-main [class*='bg-gradient'].text-white {
-  color: #1e293b !important;
+/* H1 and subtitle: force dark ink regardless of the original opacity class. */
+.admin-main [class*='bg-gradient'] :is(h1, h2, h3, p, span, div) {
+  color: inherit;
+}
+.admin-main [class*='bg-gradient'] h1,
+.admin-main [class*='bg-gradient'] h2 {
+  color: #0f172a !important;
+}
+.admin-main [class*='bg-gradient'] [class*='text-white'] {
+  color: #334155 !important;
+}
+/* Eyebrow chip: raise contrast on the pill ("ACCOUNTS", "INVENTORY", etc.)
+   that used bg-white/15 + text-white against the dark hero. Pin it to a
+   solid dark chip so it reads as a label, not a ghost. */
+.admin-main [class*='bg-gradient'] [class*='bg-white/15'],
+.admin-main [class*='bg-gradient'] [class*='bg-white/20'],
+.admin-main [class*='bg-gradient'] [class*='bg-white/10'] {
+  background-color: #1e293b !important;
+  color: #fff !important;
+  border-color: transparent !important;
+  backdrop-filter: none !important;
+}
+.admin-main [class*='bg-gradient'] [class*='bg-white/15'] *,
+.admin-main [class*='bg-gradient'] [class*='bg-white/20'] *,
+.admin-main [class*='bg-gradient'] [class*='bg-white/10'] * {
+  color: #fff !important;
+}
+/* Hero action buttons (Export / Schedule / etc.) use white/15 too; give
+   them a crisp outlined look so they read as buttons on the pale panel. */
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/15'],
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/20'],
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/10'] {
+  background-color: #fff !important;
+  color: #1e40af !important;
+  border: 1px solid #c7d2fe !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/15'] *,
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/20'] *,
+.admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/10'] * {
+  color: #1e40af !important;
+}
+/* Hero decorative blobs are blurred circles meant to pop against a dark
+   gradient; on the light panel they wash everything out. Hide them. */
+.admin-main [class*='bg-gradient'] [class*='blur-3xl'] {
+  display: none !important;
 }
 
 .admin-page button,
