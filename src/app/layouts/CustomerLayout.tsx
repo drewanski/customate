@@ -8,6 +8,7 @@ import { getProductThumbnail } from '../utils/productThumbnail';
 import { formatPeso } from '../utils/format';
 import { Chatbot } from '../components/Chatbot';
 import { NotificationBell } from '../components/NotificationBell';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { useChatNotifications } from '../hooks/useChatNotifications';
 import { ChatToast } from '../components/chat/ChatToast';
 
@@ -166,6 +167,10 @@ export function CustomerLayout() {
             </nav>
             
             <div className="flex items-center gap-4">
+              {/* Theme toggle — cycles light → dark → system. Kept small so
+                  it slots into the existing icon row without crowding. */}
+              <ThemeToggle compact className="w-8 h-8 border-transparent shadow-none bg-transparent" />
+
               {/* Search first */}
               <button
                 onClick={openSearch}

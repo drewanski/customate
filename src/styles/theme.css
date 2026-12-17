@@ -228,3 +228,402 @@ textarea {
   font-size: 16px;
 }
 
+/* ──────────────────────────────────────────────────────────────────────────
+   Dark mode overlay
+   ──────────────────────────────────────────────────────────────────────────
+   The three experience stylesheets (admin, customer, studio) hard-code
+   light surfaces with `!important` so the app would read correctly before
+   any theme existed. Dark mode therefore needs stronger selectors that
+   still beat those. Every rule below is scoped to `html.dark` or
+   `html[data-theme="dark"]` so the light theme is left alone.
+   The palette is kept narrow on purpose — three surfaces, three inks,
+   three accents — so buttons and labels stay consistent without a full
+   component rewrite:
+     surface-0  #0b1220   (page background)
+     surface-1  #111827   (card / panel)
+     surface-2  #1f2937   (elevated card / modal)
+     border     #334155   (quiet divider)
+     ink-high   #f1f5f9   (headings, important numbers)
+     ink-mid    #cbd5e1   (body text)
+     ink-low    #94a3b8   (supporting labels)
+     accent-500 #60a5fa   (primary action)
+     accent-600 #3b82f6
+     danger-500 #f87171
+   The dark override uses specificity + !important only where upstream
+   !important rules would otherwise win. */
+
+html.dark {
+  color-scheme: dark;
+  --theme-surface-0: #0b1220;
+  --theme-surface-1: #111827;
+  --theme-surface-2: #1f2937;
+  --theme-border: #334155;
+  --theme-ink-high: #f1f5f9;
+  --theme-ink-mid: #cbd5e1;
+  --theme-ink-low: #94a3b8;
+  --theme-accent-500: #60a5fa;
+  --theme-accent-600: #3b82f6;
+  --theme-danger-500: #f87171;
+}
+
+/* Base page + body */
+html.dark,
+html.dark body {
+  background-color: #0b1220 !important;
+  color: #e2e8f0 !important;
+}
+
+/* ── Backgrounds (most-used Tailwind utility classes) ─────────────────── */
+html.dark .bg-white,
+html.dark .bg-slate-50,
+html.dark .bg-slate-100,
+html.dark .bg-gray-50,
+html.dark .bg-gray-100,
+html.dark .bg-neutral-50,
+html.dark .bg-neutral-100,
+html.dark .bg-zinc-50,
+html.dark .bg-zinc-100 {
+  background-color: #111827 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .bg-slate-200,
+html.dark .bg-gray-200,
+html.dark .bg-neutral-200,
+html.dark .bg-zinc-200 {
+  background-color: #1f2937 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .bg-slate-900,
+html.dark .bg-slate-950,
+html.dark .bg-gray-900,
+html.dark .bg-neutral-900,
+html.dark .bg-black {
+  background-color: #0b1220 !important;
+}
+
+/* Soft tinted panels — keep the hue, shift the lightness. */
+html.dark .bg-blue-50,
+html.dark .bg-sky-50,
+html.dark .bg-indigo-50 { background-color: rgba(30, 64, 175, 0.18) !important; color: #dbeafe !important; }
+html.dark .bg-emerald-50,
+html.dark .bg-green-50 { background-color: rgba(4, 120, 87, 0.18) !important; color: #d1fae5 !important; }
+html.dark .bg-amber-50,
+html.dark .bg-yellow-50 { background-color: rgba(161, 98, 7, 0.22) !important; color: #fef3c7 !important; }
+html.dark .bg-rose-50,
+html.dark .bg-red-50,
+html.dark .bg-orange-50 { background-color: rgba(159, 18, 57, 0.22) !important; color: #ffe4e6 !important; }
+html.dark .bg-purple-50,
+html.dark .bg-violet-50,
+html.dark .bg-fuchsia-50 { background-color: rgba(107, 33, 168, 0.22) !important; color: #ede9fe !important; }
+
+/* ── Text colours ─────────────────────────────────────────────────────── */
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-gray-900,
+html.dark .text-gray-800,
+html.dark .text-black { color: #f1f5f9 !important; }
+
+html.dark .text-slate-700,
+html.dark .text-slate-600,
+html.dark .text-gray-700,
+html.dark .text-gray-600 { color: #cbd5e1 !important; }
+
+html.dark .text-slate-500,
+html.dark .text-slate-400,
+html.dark .text-gray-500,
+html.dark .text-gray-400 { color: #94a3b8 !important; }
+
+/* Keep brand accent text readable without washing out. */
+html.dark .text-blue-900,
+html.dark .text-blue-800,
+html.dark .text-blue-700,
+html.dark .text-indigo-900,
+html.dark .text-indigo-800,
+html.dark .text-indigo-700 { color: #93c5fd !important; }
+html.dark .text-emerald-900,
+html.dark .text-emerald-800,
+html.dark .text-emerald-700,
+html.dark .text-green-900,
+html.dark .text-green-800,
+html.dark .text-green-700 { color: #6ee7b7 !important; }
+html.dark .text-rose-900,
+html.dark .text-rose-800,
+html.dark .text-rose-700,
+html.dark .text-red-900,
+html.dark .text-red-800,
+html.dark .text-red-700 { color: #fda4af !important; }
+html.dark .text-amber-900,
+html.dark .text-amber-800,
+html.dark .text-amber-700,
+html.dark .text-yellow-900,
+html.dark .text-yellow-800,
+html.dark .text-yellow-700 { color: #fcd34d !important; }
+html.dark .text-purple-900,
+html.dark .text-purple-800,
+html.dark .text-purple-700,
+html.dark .text-violet-900,
+html.dark .text-violet-800,
+html.dark .text-violet-700 { color: #c4b5fd !important; }
+
+/* ── Borders / dividers ──────────────────────────────────────────────── */
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .border-slate-300,
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-gray-300,
+html.dark .border-neutral-200 { border-color: #334155 !important; }
+html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-100 > :not([hidden]) ~ :not([hidden]),
+html.dark .divide-gray-200 > :not([hidden]) ~ :not([hidden]) { border-color: #334155 !important; }
+
+/* ── Form inputs ─────────────────────────────────────────────────────── */
+html.dark input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+html.dark select,
+html.dark textarea {
+  background-color: #1f2937 !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder { color: #64748b !important; }
+html.dark input:focus,
+html.dark select:focus,
+html.dark textarea:focus {
+  outline-color: #60a5fa !important;
+  border-color: #3b82f6 !important;
+}
+
+/* ── Hover states on quiet buttons get a lighter dark instead of white ─ */
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-gray-50:hover,
+html.dark .hover\:bg-gray-100:hover { background-color: #334155 !important; }
+
+/* ── Shadows get a touch of brand glow instead of grey haze ──────────── */
+html.dark .shadow-sm,
+html.dark .shadow,
+html.dark .shadow-md,
+html.dark .shadow-lg,
+html.dark .shadow-xl,
+html.dark .shadow-2xl {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04) !important;
+}
+
+/* ──────────────────────────────────────────────────────────────────────
+   Admin shell — sidebar + main area + hero cards
+   ────────────────────────────────────────────────────────────────────── */
+
+html.dark .admin-experience { background: #0b1220 !important; color: #e2e8f0 !important; }
+html.dark .admin-main { background: #0b1220 !important; }
+
+html.dark .admin-sidebar {
+  background: #0f172a !important;
+  color: #cbd5e1 !important;
+  border-right-color: #1e293b !important;
+}
+html.dark .admin-sidebar a,
+html.dark .admin-sidebar button { color: #cbd5e1 !important; }
+html.dark .admin-sidebar a:hover,
+html.dark .admin-sidebar button:hover {
+  color: #f8fafc !important;
+  background-color: rgba(96, 165, 250, 0.08) !important;
+}
+html.dark .admin-sidebar [class*='bg-gradient'] {
+  background-image: none !important;
+  background-color: rgba(96, 165, 250, 0.15) !important;
+  color: #93c5fd !important;
+}
+
+/* Admin hero gradients — the light-mode override turned them into a pale
+   indigo panel. In dark mode we want a quieter night-blue gradient that
+   lets white eyebrow chips and h1s pop again. */
+html.dark .admin-main [class*='bg-gradient'] {
+  background-image: none !important;
+  background: linear-gradient(135deg, #111827 0%, #1e293b 50%, #312e81 100%) !important;
+  color: #f1f5f9 !important;
+  border-bottom: 1px solid #1e293b !important;
+}
+html.dark .admin-main [class*='bg-gradient'] h1,
+html.dark .admin-main [class*='bg-gradient'] h2 { color: #ffffff !important; }
+html.dark .admin-main [class*='bg-gradient'] [class*='text-white'] { color: #cbd5e1 !important; }
+
+/* Eyebrow chip ("ACCOUNTS", "PRODUCTION", …): keep it a solid dark pill
+   with a thin accent border so it reads as a badge. */
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/15'],
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/20'],
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/10'] {
+  background-color: rgba(96, 165, 250, 0.18) !important;
+  color: #e0e7ff !important;
+  border: 1px solid rgba(147, 197, 253, 0.35) !important;
+}
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/15'] *,
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/20'] *,
+html.dark .admin-main [class*='bg-gradient'] [class*='bg-white/10'] * { color: #e0e7ff !important; }
+
+/* Hero action buttons stay crisp and clickable in dark mode. */
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/15'],
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/20'],
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/10'] {
+  background-color: #1e293b !important;
+  color: #93c5fd !important;
+  border: 1px solid #3b82f6 !important;
+}
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/15'] *,
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/20'] *,
+html.dark .admin-main [class*='bg-gradient'] :is(button, a)[class*='bg-white/10'] * { color: #93c5fd !important; }
+
+/* ──────────────────────────────────────────────────────────────────────
+   Customer shell
+   ────────────────────────────────────────────────────────────────────── */
+
+/* The customer experience ships an editorial palette (cream paper, warm
+   ink, forest-green accent). Dark mode flips the palette's variables so
+   every component that reads them — hero, cards, template tiles, badges —
+   switches without needing per-element rules. Then we spot-override the
+   few places that use hard-coded cream backgrounds. */
+html.dark .customer-experience {
+  --customer-paper: #0b1220;
+  --customer-ink: #f1f5f9;
+  --customer-muted: #94a3b8;
+  --customer-line: #334155;
+  --customer-accent: #60a5fa;
+  background: #0b1220 !important;
+  color: #f1f5f9 !important;
+}
+html.dark .customer-experience .bg-\[\#f1f1f1\],
+html.dark .customer-experience .customer-main,
+html.dark .customer-experience .customer-footer { background-color: #0b1220 !important; color: #f1f5f9 !important; }
+
+html.dark .customer-header,
+html.dark .customer-header.bg-\[\#f1f1f1\] {
+  background-color: #0f172a !important;
+  border-bottom-color: #1e293b !important;
+  color: #e2e8f0 !important;
+}
+html.dark .customer-header a,
+html.dark .customer-header button { color: #cbd5e1 !important; }
+html.dark .customer-header a:hover,
+html.dark .customer-header button:hover { color: #f8fafc !important; }
+
+/* Editorial hero, stage, product grid — flip their cream tiles to
+   quiet dark surfaces so the landing page reads in dark mode too. */
+html.dark .customer-experience .editorial-hero { background: #0b1220 !important; color: #f1f5f9 !important; }
+html.dark .customer-experience .editorial-stage { background: #111827 !important; }
+html.dark .customer-experience .editorial-stage::after { background: #1f2937 !important; }
+html.dark .customer-experience .home-products-section { background: #0b1220 !important; }
+html.dark .customer-experience .home-product-card { background: #111827 !important; color: #f1f5f9 !important; border-color: #334155 !important; }
+html.dark .customer-experience .home-product-image { background: #1f2937 !important; }
+html.dark .customer-experience .home-product-image > span { background: rgba(30, 41, 59, 0.9) !important; color: #e2e8f0 !important; }
+html.dark .customer-experience .template-preview { background: #1f2937 !important; border-bottom-color: #334155 !important; }
+html.dark .customer-experience .editorial-primary { color: #0b1220 !important; background: #f1f5f9 !important; }
+html.dark .customer-experience .editorial-primary:hover { background: #60a5fa !important; color: #0b1220 !important; }
+html.dark .customer-experience .editorial-secondary { color: #f1f5f9 !important; background: transparent !important; border-color: #475569 !important; }
+html.dark .customer-experience .editorial-secondary:hover { background: #1f2937 !important; }
+html.dark .customer-experience .studio-canvas-hint {
+  background: rgba(15, 23, 42, 0.94) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(148, 163, 184, 0.3) !important;
+}
+/* Beat the customer-experience.css !important rule that forces .bg-white
+   back to cream inside the customer shell. */
+html.dark .customer-experience .bg-white { background-color: #111827 !important; color: #f1f5f9 !important; }
+html.dark .customer-experience .bg-slate-50 { background-color: #1f2937 !important; color: #f1f5f9 !important; }
+/* Primary call-to-action: Sign In button in the header. Flip ink → light. */
+html.dark .customer-header a[href="/login"] {
+  background: #f1f5f9 !important;
+  color: #0b1220 !important;
+}
+html.dark .customer-header a[href="/login"]:hover { background: #60a5fa !important; color: #0b1220 !important; }
+/* Customer auth pages (login/signup) — the layout is two side-by-side
+   panels: a marketing hero on the left, the form on the right. Both ship
+   cream backgrounds and dark ink; dark mode flips them to a quiet night
+   palette while keeping the primary CTA bright so Sign In still reads. */
+html.dark .customer-auth {
+  --customer-paper: #0b1220;
+  --customer-ink: #f1f5f9;
+  --customer-muted: #94a3b8;
+  background: #0b1220 !important;
+  color: #f1f5f9 !important;
+}
+html.dark .customer-auth > div:first-child {
+  background: #0f172a !important;
+  color: #f1f5f9 !important;
+}
+html.dark .customer-auth > div:first-child :is(.text-white, .text-white\/80, .text-white\/90, .text-white\/60) {
+  color: #e2e8f0 !important;
+}
+html.dark .customer-auth > div:first-child .bg-white\/15 {
+  background: rgba(96, 165, 250, 0.15) !important;
+  color: #e0e7ff !important;
+}
+html.dark .customer-auth > div:nth-child(2) { background: #0b1220 !important; color: #f1f5f9 !important; }
+html.dark .customer-auth h1,
+html.dark .customer-auth h2 { color: #f1f5f9 !important; }
+html.dark .customer-auth a.text-blue-600 { color: #93c5fd !important; }
+html.dark .customer-auth [class*="bg-gradient-to-"] { background-color: #111827 !important; color: #f1f5f9 !important; }
+html.dark .customer-auth input { background: #1f2937 !important; color: #f1f5f9 !important; border-color: #334155 !important; }
+html.dark .customer-auth input::placeholder { color: #64748b !important; }
+html.dark .customer-auth label,
+html.dark .customer-auth form label { color: #cbd5e1 !important; }
+html.dark .customer-auth button.bg-gradient-to-br,
+html.dark .customer-auth :is(a, button)[class*="bg-gradient-to-"] {
+  background: #60a5fa !important;
+  color: #0b1220 !important;
+}
+html.dark .customer-auth button.bg-gradient-to-br:hover,
+html.dark .customer-auth :is(a, button)[class*="bg-gradient-to-"]:hover { background: #3b82f6 !important; }
+html.dark .customer-auth form > button[type="submit"],
+html.dark .customer-auth form > button[type="submit"]:not(:disabled) {
+  background: #60a5fa !important;
+  color: #0b1220 !important;
+  -webkit-text-fill-color: #0b1220 !important;
+}
+html.dark .customer-auth form > button[type="submit"]:hover:not(:disabled) { background: #3b82f6 !important; }
+html.dark .customer-auth .auth-submit-label { color: #0b1220 !important; -webkit-text-fill-color: #0b1220 !important; }
+
+/* ──────────────────────────────────────────────────────────────────────
+   Buttons — keep all labels legible regardless of their light-mode style
+   ────────────────────────────────────────────────────────────────────── */
+
+/* Gradient action buttons (primary blue/indigo/emerald/rose) keep their
+   gradient but gain a subtle outer ring for separation against dark bg. */
+html.dark button[class*='bg-gradient-to-'],
+html.dark a[class*='bg-gradient-to-'] {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(148, 163, 184, 0.12) !important;
+}
+html.dark button[class*='bg-gradient-to-'] *,
+html.dark a[class*='bg-gradient-to-'] * { color: #ffffff !important; }
+
+/* Plain-background pill buttons that relied on text-slate-* / text-gray-*
+   still pick up the text-color rules above, so no extra work needed. */
+
+/* ──────────────────────────────────────────────────────────────────────
+   Modals, popovers, cards
+   ────────────────────────────────────────────────────────────────────── */
+
+html.dark [role='dialog'],
+html.dark [role='alertdialog'] {
+  background-color: #111827 !important;
+  color: #e2e8f0 !important;
+}
+
+/* 3D canvas backdrop in the studio: let it stay dark, but make sure the
+   surrounding UI chrome is readable. The studio sheet already handles the
+   canvas itself. */
+html.dark canvas { background-color: transparent; }
+
+/* ── Scrollbars (webkit) — tint to match the panel ───────────────────── */
+html.dark ::-webkit-scrollbar { background-color: #0b1220; width: 10px; height: 10px; }
+html.dark ::-webkit-scrollbar-thumb { background-color: #334155; border-radius: 10px; }
+html.dark ::-webkit-scrollbar-thumb:hover { background-color: #475569; }
+
+/* Image previews on dark surfaces get a quiet matte border so transparent
+   PNGs still have an edge. */
+html.dark .bg-slate-50 img,
+html.dark .bg-white img { background-color: #111827; }
+
+

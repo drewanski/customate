@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AIHealthPill } from '../components/admin/AIHealthPill';
+import { ThemeToggle } from '../components/ThemeToggle';
 import {
   LayoutDashboard,
   Package,
@@ -266,6 +267,18 @@ export function AdminLayout() {
             <AIHealthPill />
           </div>
         )}
+        {/* Theme toggle — available to every signed-in role (admin & staff).
+            Sits to the left of the AI pill for admins, or in the same corner
+            alone for production staff. */}
+        <div
+          className={`fixed top-3 z-30 ${
+            role === 'admin'
+              ? 'right-3 md:right-6 -translate-x-[88px] md:-translate-x-[108px]'
+              : 'right-3 md:top-5 md:right-6'
+          }`}
+        >
+          <ThemeToggle compact />
+        </div>
         <Outlet />
       </main>
 
