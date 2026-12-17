@@ -165,14 +165,22 @@ export function Checkout() {
   const rush = React.useMemo(() => {
     try { return sessionStorage.getItem('cm_rush') === '1'; } catch { return false; }
   }, []);
+  // Skip entries without a valid product — a partially-serialized cart
+  // item would crash every `item.product.name` / `item.product.price`
+  // read below. useCart.sanitize does this on load; the extra belt-and-
+  // braces guard keeps Checkout up even if a stale snapshot leaks one in.
+  const safeItems = React.useMemo(
+    () => items.filter((it) => it && it.product && typeof it.product.name === 'string'),
+    [items],
+  );
   const estimate = React.useMemo(
-    () => estimateOrderTotal(items.map((it) => ({
+    () => estimateOrderTotal(safeItems.map((it) => ({
       sku: it.product?.sku,
       name: it.product?.name,
       quantity: it.quantity,
       customization: it.customization,
     })) as any, { rush }),
-    [items, rush],
+    [safeItems, rush],
   );
   const rushFee = estimate.rushFee;
   // Shipping kept here only for the in-store-pickup vs delivery toggle UI
@@ -214,7 +222,10 @@ export function Checkout() {
     fetchProfile();
   }, [authUser]);
 
-  const totalQty = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items]);
+  const totalQty = useMemo(
+    () => safeItems.reduce((sum, item) => sum + Number(item?.quantity || 0), 0),
+    [safeItems],
+  );
   const isBulk = totalQty >= 20;
 
   // Disable COD for bulk orders
@@ -247,7 +258,7 @@ export function Checkout() {
   }, [shippingAddress]);
 
   const itemsPayload = useMemo(
-    () => items.map((item) => {
+    () => safeItems.map((item) => {
       const customization: any = item.customization;
       const designConfig = customization.designConfig || null;
       const primaryImage = customization.image;
@@ -292,7 +303,7 @@ export function Checkout() {
   };
 
   const handlePlaceOrder = async (paymentDetails?: any, useRealPaymongo?: boolean) => {
-    if (!items.length) return;
+    if (!safeItems.length) return;
     setError('');
 
     if (!shippingAddress.trim()) {
@@ -383,7 +394,7 @@ export function Checkout() {
     }
   };
 
-  if (!items.length) {
+  if (!safeItems.length) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-slate-50 to-white">
         <div className="max-w-6xl mx-auto px-6 lg:px-8 py-16 text-center">
@@ -767,7 +778,7 @@ export function Checkout() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {items.map((item, idx) => {
+              {safeItems.map((item, idx) => {
                 // Same source of truth used by Order Summary above. No
                 // more "Review Items says ₱350 but the summary says ₱305"
                 // mismatch — both lines come from estimateOrderTotal().

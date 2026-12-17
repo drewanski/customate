@@ -10,7 +10,7 @@ export function Cart() {
   const { items, updateQuantity, removeItem, totalAmount } = useCart();
   const navigate = useNavigate();
 
-  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
+  const itemCount = items.reduce((sum, item) => sum + Number(item?.quantity || 0), 0);
 
   // Rush toggle drives the +₱20/item fee. Persisted in sessionStorage so
   // the same value is read on Checkout — guarantees the price the customer
@@ -26,7 +26,13 @@ export function Cart() {
   // Single estimate object — same shape used by every page that shows a
   // price. The numbers here MATCH what the admin sees pre-filled in the
   // Quote Builder. No more "cart says X, checkout says Y" drift.
-  const itemsForEstimate = items.map((it) => ({
+  // Defensive filter: an item without a product can't be priced or
+  // rendered without crashing. useCart drops these on load, but belt-
+  // and-braces in case a stale snapshot leaves one in the live array.
+  const safeItems = items.filter(
+    (it) => it && it.product && typeof it.product.name === 'string',
+  );
+  const itemsForEstimate = safeItems.map((it) => ({
     sku: it.product?.sku,
     name: it.product?.name,
     quantity: it.quantity,
@@ -35,7 +41,7 @@ export function Cart() {
   const estimate = estimateOrderTotal(itemsForEstimate as any, { rush });
 
   const handlePlaceOrder = () => {
-    if (!items.length) return;
+    if (!safeItems.length) return;
     navigate('/checkout');
   };
 
@@ -56,15 +62,16 @@ export function Cart() {
           <div>
             <h1 className="text-3xl md:text-4xl font-black text-slate-900 tracking-tight">Your cart</h1>
             <p className="text-slate-500 mt-1">
-              {items.length === 0
+              {safeItems.length === 0
                 ? 'Your cart is currently empty'
                 : `${itemCount} ${itemCount === 1 ? 'item' : 'items'} ready for checkout`}
             </p>
           </div>
         </div>
 
-        {/* Empty state */}
-        {items.length === 0 ? (
+        {/* Empty state — uses safeItems so an unusable persisted entry
+            doesn't trick the UI into rendering a broken "items" branch. */}
+        {safeItems.length === 0 ? (
           <div className="bg-white rounded-3xl border border-slate-100 shadow-sm p-12 text-center">
             <div className="w-20 h-20 mx-auto rounded-2xl bg-slate-100 flex items-center justify-center mb-5">
               <ShoppingBag className="w-10 h-10 text-slate-400" />
@@ -85,7 +92,7 @@ export function Cart() {
           <div className="grid lg:grid-cols-3 gap-6 lg:gap-8">
             {/* Items list */}
             <div className="lg:col-span-2 space-y-3">
-              {items.map((item) => (
+              {safeItems.map((item) => (
                 <div
                   key={item.id}
                   className="bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow p-4 md:p-5"
@@ -165,8 +172,9 @@ export function Cart() {
                         </div>
                         {(() => {
                           // Find the matching estimate line by index in the
-                          // original items array (1-to-1 mapping with cart items).
-                          const idx = items.indexOf(item);
+                          // safeItems array (1-to-1 mapping with the lines
+                          // that estimateOrderTotal produced above).
+                          const idx = safeItems.indexOf(item);
                           const line = estimate.lines[idx];
                           if (!line) return null;
                           return (

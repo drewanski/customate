@@ -37,6 +37,30 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [storageKey, setStorageKey] = useState(getStorageKey());
 
+  // A cart line is only usable if it carries a product with an id, a name
+  // and a numeric price. Anything else was either corrupted mid-write,
+  // left over from an older schema, or came from a buggy reorder path —
+  // and will crash every cart/checkout/summary surface that reads
+  // `item.product.name`, `item.product.price`, etc. Drop silently; the
+  // customer still sees their other items and can re-add the bad one.
+  const isUsableCartItem = (it: any): boolean =>
+    it &&
+    it.product &&
+    (it.product.id || it.product.sku || it.product._id) &&
+    typeof it.product.name === 'string' &&
+    Number.isFinite(Number(it.product.price)) &&
+    it.customization && typeof it.customization === 'object' &&
+    Number.isFinite(Number(it.quantity));
+
+  const sanitize = (arr: any): CartItem[] => {
+    if (!Array.isArray(arr)) return [];
+    const safe = arr.filter(isUsableCartItem);
+    if (safe.length !== arr.length) {
+      console.warn(`[cart] dropped ${arr.length - safe.length} malformed item(s) from storage`);
+    }
+    return safe as CartItem[];
+  };
+
   // Load cart for current user
   const loadCart = useCallback(() => {
     const key = getStorageKey();
@@ -44,7 +68,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const stored = localStorage.getItem(key);
     if (stored) {
       try {
-        setItems(JSON.parse(stored));
+        setItems(sanitize(JSON.parse(stored)));
       } catch {
         setItems([]);
       }
@@ -76,9 +100,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('storage', handleStorageChange);
   }, [loadCart]);
 
-  // Save cart whenever items change
+  // Save cart whenever items change. JSON.stringify can throw on a
+  // circular structure (a Three.js mesh or a React fiber accidentally
+  // snapshotted into customization), which would unmount the cart tree;
+  // catch it so the active session keeps working even if persistence
+  // fails for one write.
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(items));
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(items));
+    } catch (err) {
+      console.error('[cart] persist failed (cart kept in-memory):', err);
+    }
   }, [items, storageKey]);
 
   // Debounced server-side cart sync — powers abandoned-cart recovery.
@@ -90,21 +122,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     clearTimeout(syncTimerRef.current);
     syncTimerRef.current = setTimeout(() => {
       const subtotal = items.reduce(
-        (sum, it) => sum + it.quantity * it.product.price,
+        (sum, it) => sum + Number(it?.quantity || 0) * Number(it?.product?.price || 0),
         0,
       );
       // Strip large fields (previewImage data URLs) before sending — the
       // server only needs the bare minimum to reconstruct the recovery email.
       const lite = items.map((it) => ({
-        sku: it.product.sku,
-        name: it.product.name,
-        quantity: it.quantity,
-        unitPrice: it.product.price,
+        sku: it?.product?.sku,
+        name: it?.product?.name,
+        quantity: it?.quantity,
+        unitPrice: it?.product?.price,
         customization: {
-          size: it.customization.size,
-          color: it.customization.color,
-          placement: it.customization.placement,
-          text: it.customization.text,
+          size: it?.customization?.size,
+          color: it?.customization?.color,
+          placement: it?.customization?.placement,
+          text: it?.customization?.text,
         },
       }));
       syncAbandonedCart(lite, subtotal).catch((err) =>
@@ -116,33 +148,52 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   }, [items]);
 
   const addItem = (product: Product, customization: CustomizationConfig, quantity = 1) => {
+    // Hard guard: reject malformed callers before they poison the cart.
+    // Previously a studio snapshot with a non-serializable field (or an
+    // API fetch that failed silently and returned null) could land here
+    // and crash every cart-reading surface. Refuse the add and log so we
+    // can see the problem in the console instead of a blank page.
+    if (
+      !product ||
+      typeof product !== 'object' ||
+      (!product.id && !(product as any).sku && !(product as any)._id) ||
+      typeof product.name !== 'string' ||
+      !Number.isFinite(Number((product as any).price))
+    ) {
+      console.error('[cart] addItem rejected — invalid product', product);
+      return;
+    }
+    const safeCustomization = (customization && typeof customization === 'object'
+      ? customization
+      : ({} as CustomizationConfig));
+    const safeQty = Math.max(1, Number(quantity) || 1);
     setItems(prev => {
       // Dedup rule: same product + same basic specs (size/color/text) AND the
       // same customized-flag state. A customized item with a design snapshot
       // is ALWAYS treated as unique — two custom designs that happen to share
       // size/color/text would still merge incorrectly otherwise, and the
       // operator would lose one of the design previews.
-      const existing = customization.isCustomized
+      const existing = safeCustomization.isCustomized
         ? null
         : prev.find(
             (item) =>
               item.product.id === product.id &&
               !item.customization.isCustomized &&
-              item.customization.size === customization.size &&
-              item.customization.color === customization.color &&
-              item.customization.text === customization.text,
+              item.customization.size === safeCustomization.size &&
+              item.customization.color === safeCustomization.color &&
+              item.customization.text === safeCustomization.text,
           );
       if (existing) {
         return prev.map(item =>
           item.id === existing.id
-            ? { ...item, quantity: item.quantity + quantity, totalPrice: (item.quantity + quantity) * product.price }
+            ? { ...item, quantity: item.quantity + safeQty, totalPrice: (item.quantity + safeQty) * product.price }
             : item
         );
       }
 
-      const id = `${product.id}-${Date.now()}`;
-      const totalPrice = product.price * quantity;
-      return [...prev, { id, product, customization, quantity, totalPrice }];
+      const id = `${product.id || (product as any).sku}-${Date.now()}`;
+      const totalPrice = product.price * safeQty;
+      return [...prev, { id, product, customization: safeCustomization, quantity: safeQty, totalPrice }];
     });
   };
 
@@ -151,10 +202,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateQuantity = (id: string, quantity: number) => {
+    const safeQty = Math.max(1, Number(quantity) || 1);
     setItems(prev =>
       prev.map(item =>
         item.id === id
-          ? { ...item, quantity, totalPrice: quantity * item.product.price }
+          ? { ...item, quantity: safeQty, totalPrice: safeQty * Number(item?.product?.price || 0) }
           : item
       )
     );
