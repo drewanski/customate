@@ -616,6 +616,37 @@ html.dark [role='alertdialog'] {
    canvas itself. */
 html.dark canvas { background-color: transparent; }
 
+/* The 3D Customization Studio exposes its own design-token palette
+   (--studio-bg, --studio-surface, --studio-text, etc.). Dark mode flips
+   those tokens so every panel the studio renders — the product picker,
+   side rails, layer list, preset chips — switches at once, without the
+   studio having to be refactored component by component. */
+html.dark .customization-studio {
+  --studio-bg: #0b1220;
+  --studio-surface: #111827;
+  --studio-surface-muted: #1f2937;
+  --studio-text: #f1f5f9;
+  --studio-text-muted: #cbd5e1;
+  --studio-border: #334155;
+  --studio-accent: #60a5fa;
+  --studio-accent-hover: #3b82f6;
+  --studio-accent-soft: rgba(96, 165, 250, 0.18);
+  --studio-danger: #f87171;
+  --studio-danger-hover: #ef4444;
+  --studio-danger-soft: rgba(248, 113, 113, 0.18);
+  --studio-success: #34d399;
+  --studio-success-soft: rgba(52, 211, 153, 0.18);
+  --studio-warning: #fcd34d;
+  --studio-warning-soft: rgba(252, 211, 77, 0.18);
+  --studio-shadow-card: 0 1px 2px rgb(0 0 0 / 50%), 0 0 0 1px rgb(255 255 255 / 4%);
+  background: #0b1220 !important;
+  color: #f1f5f9 !important;
+}
+html.dark .customization-studio [class*='bg-gradient'] {
+  background-color: #1f2937 !important;
+  color: #f1f5f9 !important;
+}
+
 /* ── Scrollbars (webkit) — tint to match the panel ───────────────────── */
 html.dark ::-webkit-scrollbar { background-color: #0b1220; width: 10px; height: 10px; }
 html.dark ::-webkit-scrollbar-thumb { background-color: #334155; border-radius: 10px; }
