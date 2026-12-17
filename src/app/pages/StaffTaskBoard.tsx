@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -8,6 +8,7 @@ import {
   AlertCircle,
   RefreshCw,
   Download,
+  Search,
   ChevronLeft,
   Camera,
   Upload,
@@ -21,6 +22,7 @@ import {
 import { getMyTasks, advanceProductionStage, submitQcPhoto, flagBlocker } from '../api';
 import { useAuth } from '../hooks/useAuth';
 import { OrderChatPanel } from '../components/chat/OrderChatPanel';
+import { DesignAssetDownloads } from '../components/production/DesignAssetDownloads';
 
 /**
  * Staff Task Board — kanban view of tasks assigned to the logged-in
@@ -205,6 +207,7 @@ export function StaffTaskBoard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [taskSearch, setTaskSearch] = useState('');
 
   // QC photo modal
   const [qcModal, setQcModal] = useState<{ orderId: string; task: any } | null>(null);
@@ -230,6 +233,21 @@ export function StaffTaskBoard() {
     const id = setInterval(load, 30000);
     return () => clearInterval(id);
   }, [load]);
+
+  const visibleTasks = useMemo(() => {
+    const term = taskSearch.trim().toLowerCase();
+    if (!term || !data) return data?.board;
+    const matches = (task: any) => {
+      const values = [task._id, task.customer?.name, task.customer?.email, task.productionNotes,
+        ...(task.items || []).flatMap((item: any) => [item.name, item.sku, item.customization?.text])];
+      return values.some((value) => String(value || '').toLowerCase().includes(term));
+    };
+    return {
+      todo: data.board.todo.filter(matches),
+      in_progress: data.board.in_progress.filter(matches),
+      done: data.board.done.filter(matches),
+    };
+  }, [data, taskSearch]);
 
   const advance = async (orderId: string, direction: 'forward' | 'backward') => {
     setBusyId(orderId);
@@ -274,7 +292,7 @@ export function StaffTaskBoard() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8 -mt-2 relative z-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
         {/* Counts */}
         {data && (
           <div className="grid grid-cols-3 gap-3 mb-6">
@@ -306,6 +324,23 @@ export function StaffTaskBoard() {
             <span>{error}</span>
           </div>
         )}
+
+        <div className="mb-4 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
+          <label htmlFor="task-search" className="sr-only">Search your assigned tasks</label>
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" aria-hidden="true" />
+            <input
+              id="task-search"
+              value={taskSearch}
+              onChange={(event) => setTaskSearch(event.target.value)}
+              placeholder="Find an order, customer, product or note"
+              className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+          <p className="text-xs font-medium text-slate-600" aria-live="polite">
+            {taskSearch.trim() ? `${Object.values(visibleTasks || {}).reduce((sum: number, list: any[]) => sum + list.length, 0)} matching tasks` : 'Assigned to you'}
+          </p>
+        </div>
 
         {/* ASAP banner — overdue + due-today tasks across ALL columns, shown
             at the top so staff sees the fire before they scroll the board. */}
@@ -342,7 +377,7 @@ export function StaffTaskBoard() {
         {/* Kanban */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {COLUMNS.map((col) => {
-            const raw = data?.board[col.key] || [];
+            const raw = visibleTasks?.[col.key] || [];
             const tasks = sortTasksForColumn(raw);
             const Icon = col.Icon;
             // Count how many tasks in this column need ASAP work
@@ -524,6 +559,12 @@ function TaskCard({ task, column, busy, onAdvance, onSubmitQc, onFlagIssue }: Ta
         </span>
       </div>
 
+      {task.customer?.name && (
+        <div className="px-3 pt-2 text-xs font-semibold text-slate-800">
+          {task.customer.name}
+        </div>
+      )}
+
       {/* Status banners */}
       {isBlocked && (
         <div className="px-3 py-1.5 bg-rose-50 border-b border-rose-200 text-[11px] font-bold text-rose-700 flex items-center gap-1.5">
@@ -552,8 +593,12 @@ function TaskCard({ task, column, busy, onAdvance, onSubmitQc, onFlagIssue }: Ta
         {items.map((it: any, idx: number) => {
           const preview = it.customization?.previewImage;
           const customText = it.customization?.text;
+          const designConfig = it.customization?.designConfig || {};
+          const settings = designConfig.settings || {};
+          const productColor = designConfig.baseColor || settings.productColor;
           return (
-            <div key={idx} className="flex gap-2.5">
+            <React.Fragment key={idx}>
+            <div className="flex gap-2.5">
               {preview ? (
                 <a
                   href={preview}
@@ -576,14 +621,26 @@ function TaskCard({ task, column, busy, onAdvance, onSubmitQc, onFlagIssue }: Ta
                   {it.customization?.size && (
                     <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">{it.customization.size}</span>
                   )}
-                  {it.customization?.color && (
-                    <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">{it.customization.color}</span>
+                  {productColor && (
+                    <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">
+                      <span className="h-2.5 w-2.5 rounded-full border border-slate-300" style={{ backgroundColor: productColor }} />
+                      Product color
+                    </span>
+                  )}
+                  {(it.customization?.fabricLabel || it.customization?.fabric || settings.fabric) && (
+                    <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">{settings.fabricLabel || it.customization?.fabricLabel || it.customization?.fabric || settings.fabric}{settings.fabricMaterial ? ` · ${settings.fabricMaterial}` : ''}</span>
+                  )}
+                  {(it.customization?.shirtType || settings.shirtType) && (
+                    <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">{settings.shirtTypeLabel || it.customization?.shirtType || settings.shirtType}</span>
                   )}
                   {it.customization?.placement && (
                     <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">{it.customization.placement}</span>
                   )}
+                  {settings.printSize && (
+                    <span className="text-[9px] font-bold bg-slate-100 text-slate-700 px-1 py-0.5 rounded">Print: {settings.printSize}</span>
+                  )}
                 </div>
-                {customText && <p className="mt-1 text-[10px] text-slate-600 italic">"{customText}"</p>}
+                {customText && <p className="mt-1 text-[10px] text-slate-700">Print text: <span className="font-semibold">"{customText}"</span>{it.customization?.font ? ` · ${it.customization.font}` : ''}</p>}
                 {preview && (
                   <a
                     href={preview}
@@ -596,6 +653,8 @@ function TaskCard({ task, column, busy, onAdvance, onSubmitQc, onFlagIssue }: Ta
                 )}
               </div>
             </div>
+            <DesignAssetDownloads item={it} orderRef={refShort} itemIndex={idx} />
+            </React.Fragment>
           );
         })}
       </div>
@@ -624,7 +683,8 @@ function TaskCard({ task, column, busy, onAdvance, onSubmitQc, onFlagIssue }: Ta
             questions without leaving the kanban. */}
         <button
           onClick={() => setChatOpen(true)}
-          className="px-3 py-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50 border-r border-slate-100 transition"
+          aria-label={`Message customer about order ${refShort}`}
+          className="min-h-11 min-w-11 px-3 py-2 text-[11px] font-bold text-blue-700 hover:bg-blue-50 border-r border-slate-100 transition"
           title="Open chat with the customer"
         >
           <MessageSquare className="w-3.5 h-3.5" />

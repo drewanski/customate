@@ -8,7 +8,6 @@ import React, {
 } from 'react';
 import { Canvas, ThreeEvent, useThree, useFrame } from '@react-three/fiber';
 import {
-  Environment,
   Html,
   OrbitControls,
   PivotControls,
@@ -22,8 +21,8 @@ import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js';
 import { DesignElement } from '../types/design';
 
 /**
- * Environment presets — each one swaps the HDR background AND the lighting
- * mood. They're carefully tuned to flatter different product types:
+ * Environment presets use local lights only, so the 3D preview does not wait
+ * on a remote HDR download before showing the product:
  *   - studio:      neutral white box (default — accurate colors)
  *   - golden:      warm amber, low-sun cinematic look
  *   - sunset:      pink/purple dusk, dramatic
@@ -35,7 +34,6 @@ export type EnvironmentPreset = 'studio' | 'golden' | 'sunset' | 'workshop' | 's
 
 export const ENVIRONMENT_META: Record<EnvironmentPreset, {
   label: string;
-  hdr: 'studio' | 'sunset' | 'warehouse' | 'city' | 'dawn' | 'night' | 'apartment' | 'park' | 'lobby' | 'forest';
   ambient: number;
   keyIntensity: number;
   keyColor: string;
@@ -44,12 +42,12 @@ export const ENVIRONMENT_META: Record<EnvironmentPreset, {
   toneMappingExposure: number;
   emoji: string;
 }> = {
-  studio:   { label: 'Studio',     hdr: 'studio',     ambient: 0.35, keyIntensity: 1.1, keyColor: '#ffffff', fillIntensity: 0.4,                                        toneMappingExposure: 1.0,  emoji: '⚪' },
-  golden:   { label: 'Golden Hour',hdr: 'sunset',     ambient: 0.25, keyIntensity: 1.4, keyColor: '#ffd6a0', fillIntensity: 0.3, rim: { color: '#ff9a6c', intensity: 0.8 }, toneMappingExposure: 1.15, emoji: '🌅' },
-  sunset:   { label: 'Sunset',     hdr: 'dawn',       ambient: 0.30, keyIntensity: 1.2, keyColor: '#ff8ab0', fillIntensity: 0.4, rim: { color: '#a78bfa', intensity: 1.0 }, toneMappingExposure: 1.10, emoji: '🌆' },
-  workshop: { label: 'Workshop',   hdr: 'warehouse',  ambient: 0.40, keyIntensity: 1.0, keyColor: '#f1f5f9', fillIntensity: 0.6,                                        toneMappingExposure: 0.95, emoji: '🔧' },
-  showroom: { label: 'Showroom',   hdr: 'lobby',      ambient: 0.55, keyIntensity: 1.2, keyColor: '#ffffff', fillIntensity: 0.7,                                        toneMappingExposure: 1.05, emoji: '✨' },
-  night:    { label: 'Night',      hdr: 'night',      ambient: 0.10, keyIntensity: 0.6, keyColor: '#a5b4fc', fillIntensity: 0.2, rim: { color: '#22d3ee', intensity: 1.4 }, toneMappingExposure: 1.25, emoji: '🌙' },
+  studio:   { label: 'Studio',      ambient: 0.75, keyIntensity: 1.6, keyColor: '#ffffff', fillIntensity: 0.65,                                       toneMappingExposure: 1.12, emoji: '⚪' },
+  golden:   { label: 'Golden Hour', ambient: 0.25, keyIntensity: 1.4, keyColor: '#ffd6a0', fillIntensity: 0.3, rim: { color: '#ff9a6c', intensity: 0.8 }, toneMappingExposure: 1.15, emoji: '🌅' },
+  sunset:   { label: 'Sunset',      ambient: 0.30, keyIntensity: 1.2, keyColor: '#ff8ab0', fillIntensity: 0.4, rim: { color: '#a78bfa', intensity: 1.0 }, toneMappingExposure: 1.10, emoji: '🌆' },
+  workshop: { label: 'Workshop',   ambient: 0.40, keyIntensity: 1.0, keyColor: '#f1f5f9', fillIntensity: 0.6,                                        toneMappingExposure: 0.95, emoji: '🔧' },
+  showroom: { label: 'Showroom',   ambient: 0.55, keyIntensity: 1.2, keyColor: '#ffffff', fillIntensity: 0.7,                                        toneMappingExposure: 1.05, emoji: '✨' },
+  night:    { label: 'Night',      ambient: 0.10, keyIntensity: 0.6, keyColor: '#a5b4fc', fillIntensity: 0.2, rim: { color: '#22d3ee', intensity: 1.4 }, toneMappingExposure: 1.25, emoji: '🌙' },
 };
 
 /**
@@ -113,14 +111,35 @@ interface ProductModelConfig {
   tryOnOffsetY?: number;
 }
 
-type BodySize = 'small' | 'medium' | 'large';
-type BodyGender = 'male' | 'female';
+export type BodySize = 'small' | 'medium' | 'large';
+export type BodyGender = 'male' | 'female';
+export type MaterialFinish = 'matte' | 'satin' | 'glossy' | 'textured';
+export type PatternKind = 'none' | 'stripes-h' | 'stripes-v' | 'checker' | 'gradient';
+
+export interface ProductAppearanceSettings {
+  finish: MaterialFinish;
+  pattern: PatternKind;
+  patternAccent: string;
+  meshColors: Record<string, string>;
+  tryOn: boolean;
+  bodySize: BodySize;
+  bodyGender: BodyGender;
+}
+
+export const DEFAULT_PRODUCT_APPEARANCE: ProductAppearanceSettings = {
+  finish: 'matte',
+  pattern: 'none',
+  patternAccent: '#000000',
+  meshColors: {},
+  tryOn: false,
+  bodySize: 'medium',
+  bodyGender: 'male',
+};
 
 // ─── product appearance presets ────────────────────────────────────────────
 // Material finishes — applied to all product sub-meshes uniformly. Each preset
 // tweaks roughness/metalness on the underlying MeshStandardMaterial.
-type MaterialFinish = 'matte' | 'satin' | 'glossy' | 'textured';
-const MATERIAL_FINISHES: Record<MaterialFinish, {
+export const MATERIAL_FINISHES: Record<MaterialFinish, {
   label: string;
   roughness: number;
   metalness: number;
@@ -293,7 +312,7 @@ const COLOR_PALETTE: { hex: string; name: string }[] = [
 ];
 
 // Tiny canvas-rendered preview of each pattern for the picker thumbnails.
-function PatternThumbnail({ kind, base, accent, selected }: {
+export function PatternThumbnail({ kind, base, accent, selected }: {
   kind: PatternKind;
   base: string;
   accent: string;
@@ -362,8 +381,7 @@ function PatternThumbnail({ kind, base, accent, selected }: {
 
 // Procedural pattern overlays. Each generates a canvas texture at runtime that
 // can be applied as a material map. Patterns combine with the base color.
-type PatternKind = 'none' | 'stripes-h' | 'stripes-v' | 'checker' | 'gradient';
-const PATTERN_LABELS: Record<PatternKind, string> = {
+export const PATTERN_LABELS: Record<PatternKind, string> = {
   'none': 'Solid',
   'stripes-h': 'Stripes ⇄',
   'stripes-v': 'Stripes ⇅',
@@ -404,7 +422,7 @@ const BODY_SIZES: Record<BodySize, {
 const PRODUCT_MODELS: Record<ProductType, ProductModelConfig> = {
   shirt: {
     path: '/models-optimized/oversized_t-shirt.glb',
-    scale: 1.15,
+    scale: 1.45,
     // Position [0,0,0] paired with the auto-centering in ProductMesh puts
     // the shirt's geometric center exactly at world origin — the camera
     // (also looking at origin) then frames it dead-center on first open.
@@ -412,7 +430,7 @@ const PRODUCT_MODELS: Record<ProductType, ProductModelConfig> = {
     // mode so try-on positioning isn't disturbed.
     position: [0, 0, 0],
     rotation: [0, 0, 0],
-    camera: [0, 0, 3.6],
+    camera: [0, 0, 3.0],
     defaultDecalSize: 0.6,
     maxDecalFraction: 0.38,
     wearable: true,
@@ -420,10 +438,10 @@ const PRODUCT_MODELS: Record<ProductType, ProductModelConfig> = {
   },
   jersey: {
     path: '/models/sports_jersey.glb',
-    scale: 1.0,
+    scale: 1.25,
     position: [0, 0, 0],
     rotation: [0, 0, 0],
-    camera: [0, 0, 4.6],
+    camera: [0, 0, 3.8],
     defaultDecalSize: 0.6,
     maxDecalFraction: 0.35,
     wearable: true,
@@ -528,8 +546,10 @@ function textToTexture(opts: {
   shadow?: number;
   shadowColor?: string;
   letterSpacing?: number;
+  fontWeight?: 'normal' | 'bold' | 'black';
+  italic?: boolean;
 }): THREE.CanvasTexture {
-  const { text, font, color, stroke = 0, strokeColor = '#ffffff', shadow = 0, shadowColor = '#000000', letterSpacing = 0 } = opts;
+  const { text, font, color, stroke = 0, strokeColor = '#ffffff', shadow = 0, shadowColor = '#000000', letterSpacing = 0, fontWeight = 'bold', italic = false } = opts;
   // High-resolution canvas — the decal is projected onto a curved surface and
   // viewed at varying angles, so we need a lot of source pixels to stay sharp.
   const canvas = document.createElement('canvas');
@@ -540,14 +560,19 @@ function textToTexture(opts: {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
+  // Canvas CSS font shorthand: [style] [weight] [size] [family]. Weight maps
+  // to normal/bold/900 so the sidebar toggle has teeth; italic is a style
+  // prefix so Pacifico/Permanent Marker stay legible when italic is off.
+  const weightCss = fontWeight === 'black' ? '900' : fontWeight === 'normal' ? '400' : '700';
+  const styleCss = italic ? 'italic' : 'normal';
   let fontSize = canvas.height * 0.78;
-  ctx.font = `bold ${fontSize}px ${font}`;
+  ctx.font = `${styleCss} ${weightCss} ${fontSize}px ${font}`;
   // CSS letter-spacing — supported in modern Canvas 2D. Each px in UI scales
   // up to ~14px on the 2048-wide canvas so design intent carries over.
   (ctx as any).letterSpacing = `${letterSpacing * 14}px`;
   while (ctx.measureText(text).width > canvas.width * 0.92 && fontSize > 24) {
     fontSize -= 8;
-    ctx.font = `bold ${fontSize}px ${font}`;
+    ctx.font = `${styleCss} ${weightCss} ${fontSize}px ${font}`;
   }
 
   const cx = canvas.width / 2;
@@ -600,13 +625,15 @@ function useDecalTexture(el: DesignElement): THREE.Texture | null {
     if (el.type === 'text') {
       const t = textToTexture({
         text: el.content,
-        font: el.font || 'Arial',
+        font: el.font || 'Arial, sans-serif',
         color: el.color || '#000000',
         stroke: (el as any).stroke,
         strokeColor: (el as any).strokeColor,
         shadow: (el as any).shadow,
         shadowColor: (el as any).shadowColor,
         letterSpacing: (el as any).letterSpacing,
+        fontWeight: (el as any).fontWeight,
+        italic: (el as any).italic,
       });
       created = t;
       setTexture(t);
@@ -648,9 +675,20 @@ function useDecalTexture(el: DesignElement): THREE.Texture | null {
       cancelled = true;
       if (created) created.dispose();
     };
-  }, [el.type, el.content, el.font, el.color, (el as any).stroke, (el as any).strokeColor, (el as any).shadow, (el as any).shadowColor, (el as any).letterSpacing, (el as any).flipX, (el as any).flipY]);
+  }, [el.type, el.content, el.font, el.color, (el as any).stroke, (el as any).strokeColor, (el as any).shadow, (el as any).shadowColor, (el as any).letterSpacing, (el as any).flipX, (el as any).flipY, (el as any).fontWeight, (el as any).italic]);
 
   return texture;
+}
+
+/**
+ * Validates a user-supplied hex string; returns `fallback` if it isn't a
+ * valid CSS color. Guards every pattern path from a mid-typing color input
+ * crashing the Three material pipeline (`new THREE.Color("")` throws).
+ */
+function safeHex(input: string | undefined | null, fallback: string): string {
+  const v = (input || '').trim();
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v)) return v;
+  return fallback;
 }
 
 // Build a procedural pattern texture (stripes/checker/gradient). The pattern
@@ -664,10 +702,13 @@ function buildPatternTexture(
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 512;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = baseColor;
+  const ctx = c.getContext('2d');
+  // Some GPU drivers refuse an additional 2D context when WebGL is already
+  // heavy — fail soft, not hard.
+  if (!ctx) return null;
+  ctx.fillStyle = safeHex(baseColor, '#ffffff');
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = accentColor;
+  ctx.fillStyle = safeHex(accentColor, '#000000');
 
   if (pattern === 'stripes-h') {
     const stripeH = 32;
@@ -690,8 +731,8 @@ function buildPatternTexture(
     }
   } else if (pattern === 'gradient') {
     const grad = ctx.createLinearGradient(0, 0, 0, c.height);
-    grad.addColorStop(0, accentColor);
-    grad.addColorStop(1, baseColor);
+    grad.addColorStop(0, safeHex(accentColor, '#000000'));
+    grad.addColorStop(1, safeHex(baseColor, '#ffffff'));
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, c.width, c.height);
   }
@@ -700,6 +741,15 @@ function buildPatternTexture(
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
+  // Tile the pattern across the mesh UVs. Most product GLBs lay out the
+  // printable surface over only a fraction of UV space, so without tiling a
+  // single pattern cell can cover an entire mesh (body lands on a white
+  // checker cell, sleeves on a red one — looking like only the sleeves got
+  // colored). Dense tiling guarantees each sub-mesh sees multiple pattern
+  // cells regardless of its UV island size.
+  // Gradient is NOT tiled — it should sweep the mesh once top-to-bottom.
+  const r = pattern === 'gradient' ? 1 : 8;
+  tex.repeat.set(r, r);
   tex.anisotropy = 8;
   return tex;
 }
@@ -816,14 +866,15 @@ function ProductMesh({
       fabricNormal.needsUpdate = true;
     }
 
+    // Validate colors up front so downstream Three APIs never receive invalid
+    // CSS — a half-typed hex from the color picker was a known crash source.
+    const safeBase = safeHex(baseColor, '#ffffff');
+    const safeAccent = safeHex(patternAccent, '#000000');
+
     // Shared CanvasTexture for the UV path — built once per pattern change.
     const patternTex =
       pattern !== 'none'
-        ? buildPatternTexture(
-            pattern,
-            baseColor || '#ffffff',
-            patternAccent || '#000000',
-          )
+        ? buildPatternTexture(pattern, safeBase, safeAccent)
         : null;
 
     // Shader-mode integer for the no-UV fallback path.
@@ -833,17 +884,26 @@ function ProductMesh({
       pattern === 'checker' ? 3 :
       pattern === 'gradient' ? 4 : 0;
 
-    const accentVec = new THREE.Color(patternAccent || '#000000');
+    const accentVec = new THREE.Color(safeAccent);
 
     for (const mesh of meshesRef.current) {
-      const useTexturePath = !!(mesh.userData as any).__hasRealUVs;
+      // Skip disposed / detached meshes — StrictMode double-invoke or a
+      // product swap mid-pattern-change can leave stale references in the
+      // ref array. Touching `.material` on a disposed mesh throws in Three.
+      if (!mesh || !mesh.geometry || !mesh.material) continue;
+        // A planar UV set is generated for models without authored UVs above,
+        // so use a texture overlay whenever possible. The old object-space
+        // shader fallback was too subtle on some GLBs and looked like a no-op.
+        const useTexturePath = !!(mesh.geometry as THREE.BufferGeometry)?.attributes?.uv;
       const apply = (m: THREE.Material) => {
-        if (!('color' in m)) return;
+        if (!m || !('color' in m)) return;
         const std = m as THREE.MeshStandardMaterial;
         // Per-mesh color override (from click-to-paint) wins, else baseColor.
-        const color = meshColors?.[mesh.name]
+        // All colors are validated before hitting THREE.Color so a malformed
+        // hex (e.g. "#ab" mid-typing) never crashes the material update.
+        const raw = meshColors?.[mesh.name]
           || (baseColor && baseColor.toLowerCase() !== '#ffffff' ? baseColor : '#ffffff');
-        std.color = new THREE.Color(color);
+        std.color = new THREE.Color(safeHex(raw, '#ffffff'));
         std.roughness = finishPreset.roughness;
         std.metalness = finishPreset.metalness;
 
@@ -984,9 +1044,18 @@ function ProductMesh({
 
         std.needsUpdate = true;
       };
-      const mat = mesh.material as THREE.Material | THREE.Material[];
-      if (Array.isArray(mat)) mat.forEach(apply); else apply(mat);
+      // One bad material shouldn't bring down the whole pattern pass — a
+      // single mesh with a dead shader context used to crash the entire canvas.
+      try {
+        const mat = mesh.material as THREE.Material | THREE.Material[];
+        if (Array.isArray(mat)) mat.forEach(apply); else apply(mat);
+      } catch (err) {
+        if (typeof window !== 'undefined' && (window as any).__CUSTOMATE_DEBUG__) {
+          console.warn('Pattern apply failed for mesh', mesh?.name, err);
+        }
+      }
     }
+    return () => patternTex?.dispose();
   }, [baseColor, meshColors, finish, pattern, patternAccent, fabric, paintTargetName]);
 
   return (
@@ -1320,6 +1389,7 @@ function ProjectedDecal({
         const newScale = (element.scale || 1) * Math.max(0.1, s.x);
         onTransform({
           position: { x: newPos.x, y: newPos.y, z: newPos.z },
+          positionOrigin: { x: newPos.x, y: newPos.y, z: newPos.z },
           scale: newScale,
         });
       }}
@@ -1535,6 +1605,24 @@ function ToneMappingUpdater({ exposure }: { exposure: number }) {
   return null;
 }
 
+/**
+ * Drives the perspective camera's `.zoom` from the UI zoom slider (50..150).
+ * Uses PerspectiveCamera.zoom (a built-in factor that multiplies the view
+ * matrix) instead of a CSS transform on the wrapper, so the product stays
+ * mathematically centered in the Canvas regardless of sidebar widths or
+ * container size changes. `updateProjectionMatrix` is required for the
+ * zoom change to take effect.
+ */
+function CameraZoomUpdater({ zoom }: { zoom: number }) {
+  const { camera } = useThree();
+  useEffect(() => {
+    const clamped = Math.max(50, Math.min(150, zoom)) / 100;
+    (camera as THREE.PerspectiveCamera).zoom = clamped;
+    camera.updateProjectionMatrix();
+  }, [camera, zoom]);
+  return null;
+}
+
 // ─── camera framer ──────────────────────────────────────────────────────────
 function CameraSetup({ position }: { position: [number, number, number] }) {
   const { camera } = useThree();
@@ -1620,6 +1708,8 @@ export interface ProductCustomizer3DProps {
   activeElement?: string | null;
   onActiveElementChange?: (id: string | null) => void;
   onProductColorChange?: (color: string) => void;
+  appearanceSettings?: ProductAppearanceSettings;
+  onAppearanceChange?: (settings: ProductAppearanceSettings) => void;
 
   // ─── Pro Studio enhancements ────────────────────────────────────────────
   /** Lighting + HDR environment preset. Defaults to 'studio'. */
@@ -1630,8 +1720,166 @@ export interface ProductCustomizer3DProps {
   autoRotate?: boolean;
   /** Auto-rotate speed (in revolutions per minute, OrbitControls scale). */
   autoRotateSpeed?: number;
+  /** Show the placement hint and enable click-to-place interactions. */
+  placeOnClick?: boolean;
   /** Use realistic high-quality shadows (heavier — admin opt-in). */
   premiumShadows?: boolean;
+  /**
+   * Visual zoom percentage (50–150). Drives the Three camera.zoom so the
+   * product frames tighter/looser without ever shifting off-center. We used
+   * to do this with a CSS `transform: scale()` on the canvas wrapper, but
+   * `transform-origin: center` resolves to stale pixel coordinates when the
+   * box resizes (e.g. Layers panel opens) — the scaled canvas then drifted
+   * off-center. Routing zoom through the camera keeps the shirt pinned.
+   */
+  zoom?: number;
+}
+
+function flatPositionFromWorld(point: { x: number; y: number; z: number }, meshes: THREE.Mesh[]) {
+  const bounds = new THREE.Box3();
+  meshes.forEach((mesh) => {
+    mesh.updateMatrixWorld(true);
+    bounds.union(new THREE.Box3().setFromObject(mesh));
+  });
+  const size = bounds.getSize(new THREE.Vector3());
+  if (!Number.isFinite(size.x) || !Number.isFinite(size.y) || size.x < 1e-5 || size.y < 1e-5) return { x: 50, y: 50 };
+  // Keep 3D positions consistent with the central 40% print-safe zone used
+  // by the flat editor. Values outside it clamp to the edge of the safe zone.
+  return {
+    x: THREE.MathUtils.clamp((((point.x - bounds.min.x) / size.x) - 0.3) / 0.4 * 100, 0, 100),
+    y: THREE.MathUtils.clamp((((bounds.max.y - point.y) / size.y) - 0.3) / 0.4 * 100, 0, 100),
+  };
+}
+
+/** Accepts a layer dragged from the Layers panel and raycasts its drop point
+ * onto the product mesh, so placing artwork does not require a separate click. */
+function CanvasDesignDropTarget({
+  meshes,
+  elements,
+  view,
+  onDesignChange,
+  onActiveElementChange,
+}: {
+  meshes: THREE.Mesh[];
+  elements: DesignElement[];
+  view: 'front' | 'back';
+  onDesignChange?: (elements: DesignElement[]) => void;
+  onActiveElementChange?: (id: string | null) => void;
+}) {
+  const { gl, camera } = useThree();
+  const raycaster = useMemo(() => new THREE.Raycaster(), []);
+  const pointer = useMemo(() => new THREE.Vector2(), []);
+  const processedFlatRevisions = useRef(new Map<string, number>());
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const isLayerDrag = (event: DragEvent) =>
+      Array.from(event.dataTransfer?.types || []).includes('application/x-customate-layer');
+    const handleDragOver = (event: DragEvent) => {
+      if (!isLayerDrag(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+      canvas.style.cursor = 'copy';
+    };
+    const handleDragLeave = (event: DragEvent) => {
+      if (event.relatedTarget && canvas.contains(event.relatedTarget as Node)) return;
+      canvas.style.cursor = '';
+    };
+    const handleDrop = (event: DragEvent) => {
+      if (!isLayerDrag(event)) return;
+      event.preventDefault();
+      canvas.style.cursor = '';
+      const id = event.dataTransfer?.getData('application/x-customate-layer');
+      const element = elements.find((item) => item.id === id);
+      if (!element || element.locked || meshes.length === 0) return;
+
+      const bounds = canvas.getBoundingClientRect();
+      pointer.set(
+        ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+        -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+      );
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(meshes, true).find((item) => item.face);
+      if (!hit?.face) return;
+
+      const normal = hit.face.normal.clone().applyMatrix3(
+        new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld),
+      ).normalize();
+      const anchor = hit.point.clone().addScaledVector(normal, 0.001);
+      const flatPosition = flatPositionFromWorld(anchor, meshes);
+      onDesignChange?.(elements.map((item) => item.id === id ? {
+        ...item,
+        position: { x: anchor.x, y: anchor.y, z: anchor.z },
+        positionOrigin: { x: anchor.x, y: anchor.y, z: anchor.z },
+        flatPosition,
+        surface: view,
+        normal: { x: normal.x, y: normal.y, z: normal.z },
+        meshName: hit.object.name,
+      } : item));
+      onActiveElementChange?.(id);
+    };
+
+    canvas.addEventListener('dragover', handleDragOver);
+    canvas.addEventListener('dragleave', handleDragLeave);
+    canvas.addEventListener('drop', handleDrop);
+    return () => {
+      canvas.style.cursor = '';
+      canvas.removeEventListener('dragover', handleDragOver);
+      canvas.removeEventListener('dragleave', handleDragLeave);
+      canvas.removeEventListener('drop', handleDrop);
+    };
+  }, [gl, camera, raycaster, pointer, meshes, elements, view, onDesignChange, onActiveElementChange]);
+
+  // A 2D drag is stored as normalized print-area coordinates. When the 3D
+  // canvas is mounted again, map that point into the visible product bounds
+  // and raycast it onto the real mesh so both views share the same placement.
+  useEffect(() => {
+    if (!onDesignChange || meshes.length === 0) return;
+    const bounds = new THREE.Box3();
+    meshes.forEach((mesh) => {
+      mesh.updateMatrixWorld(true);
+      bounds.union(new THREE.Box3().setFromObject(mesh));
+    });
+    if (bounds.isEmpty()) return;
+    const projected = [
+      new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.min.y, bounds.max.z),
+      new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.min.x, bounds.max.y, bounds.max.z),
+      new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.min.y, bounds.max.z),
+      new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.max.y, bounds.max.z),
+    ].map((corner) => corner.project(camera));
+    const minX = Math.min(...projected.map((point) => point.x));
+    const maxX = Math.max(...projected.map((point) => point.x));
+    const minY = Math.min(...projected.map((point) => point.y));
+    const maxY = Math.max(...projected.map((point) => point.y));
+    const moved = new Map<string, { position: { x: number; y: number; z: number }; normal: { x: number; y: number; z: number }; meshName?: string }>();
+
+    for (const element of elements) {
+      if (!element.flatPosition || !element.flatPositionRevision || processedFlatRevisions.current.get(element.id) === element.flatPositionRevision) continue;
+      const x = element.flatPosition.x / 100;
+      const y = element.flatPosition.y / 100;
+      pointer.set(minX + (0.3 + x * 0.4) * (maxX - minX), maxY - (0.3 + y * 0.4) * (maxY - minY));
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(meshes, true).find((item) => item.face);
+      if (!hit?.face) continue;
+      const normal = hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld)).normalize();
+      const anchor = hit.point.clone().addScaledVector(normal, 0.001);
+      moved.set(element.id, {
+        position: { x: anchor.x, y: anchor.y, z: anchor.z },
+        normal: { x: normal.x, y: normal.y, z: normal.z },
+        meshName: hit.object.name,
+      });
+      processedFlatRevisions.current.set(element.id, element.flatPositionRevision);
+    }
+
+    if (moved.size) {
+      onDesignChange(elements.map((element) => {
+        const placement = moved.get(element.id);
+        return placement ? { ...element, ...placement, positionOrigin: placement.position } : element;
+      }));
+    }
+  }, [camera, elements, meshes, onDesignChange, pointer, raycaster]);
+
+  return null;
 }
 
 export function ProductCustomizer3D({
@@ -1644,11 +1892,15 @@ export function ProductCustomizer3D({
   activeElement,
   onActiveElementChange,
   onProductColorChange,
+  appearanceSettings: appearanceSettingsProp,
+  onAppearanceChange,
   environment = 'studio',
   cameraPreset = null,
   autoRotate = false,
   autoRotateSpeed = 1.5,
+  placeOnClick = false,
   premiumShadows = false,
+  zoom = 100,
 }: ProductCustomizer3DProps) {
   const envMeta = ENVIRONMENT_META[environment] || ENVIRONMENT_META.studio;
   // Smooth camera target — derived from preset + product's natural distance.
@@ -1662,6 +1914,11 @@ export function ProductCustomizer3D({
   // users can still recolor the product even without parent wiring.
   const [localColor, setLocalColor] = useState<string | undefined>(undefined);
   const productColor = localColor ?? productColorProp;
+  useEffect(() => {
+    // A loaded saved design may replace the parent color while this scene is
+    // still mounted; clear the local picker override so the new color wins.
+    setLocalColor(undefined);
+  }, [productColorProp]);
   const handleProductColorChange = useCallback((c: string) => {
     setLocalColor(c);
     onProductColorChange?.(c);
@@ -1670,17 +1927,13 @@ export function ProductCustomizer3D({
   const config = PRODUCT_MODELS[type];
 
   const [meshes, setMeshes] = useState<THREE.Mesh[]>([]);
-  const [tryOn, setTryOn] = useState(false);
-  const [bodySize, setBodySize] = useState<BodySize>('medium');
-  const [bodyGender, setBodyGender] = useState<BodyGender>('male');
-
   // Appearance state
-  const [finish, setFinish] = useState<MaterialFinish>('matte');
-  const [pattern, setPattern] = useState<PatternKind>('none');
-  const [patternAccent, setPatternAccent] = useState<string>('#000000');
+  const [finish, setFinish] = useState<MaterialFinish>(appearanceSettingsProp?.finish ?? DEFAULT_PRODUCT_APPEARANCE.finish);
+  const [pattern, setPattern] = useState<PatternKind>(appearanceSettingsProp?.pattern ?? DEFAULT_PRODUCT_APPEARANCE.pattern);
+  const [patternAccent, setPatternAccent] = useState<string>(appearanceSettingsProp?.patternAccent ?? DEFAULT_PRODUCT_APPEARANCE.patternAccent);
   // Per-sub-mesh color overrides (set via click-to-paint). Empty by default;
   // when empty, every sub-mesh uses the base productColor.
-  const [meshColors, setMeshColors] = useState<Record<string, string>>({});
+  const [meshColors, setMeshColors] = useState<Record<string, string>>(appearanceSettingsProp?.meshColors ?? {});
   // Which sub-mesh is currently selected for paint mode (null = not painting).
   // When non-null, clicks on the model recolor THIS mesh rather than placing decals.
   const [paintTargetName, setPaintTargetName] = useState<string | null>(null);
@@ -1688,26 +1941,35 @@ export function ProductCustomizer3D({
   // Whether the appearance panel is expanded
   const [appearanceOpen, setAppearanceOpen] = useState(false);
 
-  // World-space bounding box of the loaded garment. We re-compute when meshes
-  // change so the body can re-align after model swap.
-  const [garmentBounds, setGarmentBounds] = useState<{ center: THREE.Vector3; size: THREE.Vector3 } | null>(null);
+  const updateAppearance = useCallback((patch: Partial<ProductAppearanceSettings>) => {
+    const next: ProductAppearanceSettings = {
+      finish,
+      pattern,
+      patternAccent,
+      meshColors,
+      // Keep legacy fields stable for previously saved designs. The body
+      // mannequin preview has been replaced by the explicit AI lifestyle mockup.
+      tryOn: false,
+      bodySize: 'medium',
+      bodyGender: 'male',
+      ...patch,
+    };
+    setFinish(next.finish);
+    setPattern(next.pattern);
+    setPatternAccent(next.patternAccent);
+    setMeshColors(next.meshColors);
+    onAppearanceChange?.(next);
+  }, [finish, pattern, patternAccent, meshColors, onAppearanceChange]);
 
+  // Parent owns appearance state so undo/redo and explicit saved designs
+  // restore the same fabric, pattern, finish, and per-part paint settings.
   useEffect(() => {
-    if (!config.wearable || meshes.length === 0) {
-      setGarmentBounds(null);
-      return;
-    }
-    const bb = new THREE.Box3();
-    for (const m of meshes) {
-      m.updateMatrixWorld(true);
-      const worldBB = new THREE.Box3().setFromObject(m);
-      bb.union(worldBB);
-    }
-    setGarmentBounds({
-      center: bb.getCenter(new THREE.Vector3()),
-      size: bb.getSize(new THREE.Vector3()),
-    });
-  }, [meshes, config.wearable]);
+    if (!appearanceSettingsProp) return;
+    setFinish(appearanceSettingsProp.finish ?? DEFAULT_PRODUCT_APPEARANCE.finish);
+    setPattern(appearanceSettingsProp.pattern ?? DEFAULT_PRODUCT_APPEARANCE.pattern);
+    setPatternAccent(appearanceSettingsProp.patternAccent ?? DEFAULT_PRODUCT_APPEARANCE.patternAccent);
+    setMeshColors(appearanceSettingsProp.meshColors ?? {});
+  }, [appearanceSettingsProp]);
   // Fully controlled: parent owns the elements array. We don't keep a local
   // copy — that previously caused an infinite update loop because onDesignChange
   // would round-trip back to us as a new initialElements reference.
@@ -1740,7 +2002,7 @@ export function ProductCustomizer3D({
         e.stopPropagation();
         // First click: lock onto this mesh as the paint target & color it.
         // Subsequent clicks: paint each clicked mesh with the current paint color.
-        setMeshColors((prev) => ({ ...prev, [clickedMeshName]: paintColor }));
+        updateAppearance({ meshColors: { ...meshColors, [clickedMeshName]: paintColor } });
         setPaintTargetName(clickedMeshName);
         return;
       }
@@ -1759,6 +2021,7 @@ export function ProductCustomizer3D({
 
       // Nudge slightly out of surface to prevent z-fighting at decal edges
       const anchor = hit.point.clone().addScaledVector(worldNormal, 0.001);
+      const flatPosition = flatPositionFromWorld(anchor, meshes);
 
       updateElements((prev) =>
         prev.map((el) =>
@@ -1766,6 +2029,9 @@ export function ProductCustomizer3D({
             ? {
                 ...el,
                 position: { x: anchor.x, y: anchor.y, z: anchor.z },
+                positionOrigin: { x: anchor.x, y: anchor.y, z: anchor.z },
+                flatPosition,
+                surface: view,
                 normal: {
                   x: worldNormal.x,
                   y: worldNormal.y,
@@ -1777,7 +2043,7 @@ export function ProductCustomizer3D({
         ),
       );
     },
-    [activeElement, paintTargetName, paintColor, updateElements],
+    [activeElement, paintTargetName, paintColor, meshColors, meshes, updateAppearance, updateElements, view],
   );
 
   // For each element, resolve which mesh it should project onto.
@@ -1851,17 +2117,8 @@ export function ProductCustomizer3D({
         }}
         style={{ width: '100%', height: '100%' }}
       >
-        {/* When try-on is active, pull the camera back so head + feet fit.
-            Only used when no cameraPreset is active — SmoothCamera takes over
-            when the user picks an angle from the preset chips. */}
         {!cameraPreset && (
-          <CameraSetup
-            position={
-              config.wearable && tryOn
-                ? [config.camera[0], config.camera[1] + 0.4, config.camera[2] * 2.0]
-                : config.camera
-            }
-          />
+          <CameraSetup position={config.camera} />
         )}
 
 
@@ -1874,6 +2131,9 @@ export function ProductCustomizer3D({
 
         {/* Live tone-mapping-exposure update on environment change */}
         <ToneMappingUpdater exposure={envMeta.toneMappingExposure} />
+
+        {/* Drive camera zoom from the toolbar slider. */}
+        <CameraZoomUpdater zoom={zoom} />
 
         {/* Lighting — tuned per environment preset for cinematic feel */}
         <ambientLight intensity={envMeta.ambient} />
@@ -1904,15 +2164,10 @@ export function ProductCustomizer3D({
             </Html>
           }
         >
-          <Environment preset={envMeta.hdr as any} />
-
           <group
             position={[
               config.position[0],
-              // When try-on is active, raise the garment to the body's chest.
-              // Per-product offset (tryOnOffsetY) since each garment GLB has
-              // its origin at a different height.
-              config.position[1] + (config.wearable && tryOn ? (config.tryOnOffsetY ?? 1) : 0),
+              config.position[1],
               config.position[2],
             ]}
             rotation={[
@@ -1936,19 +2191,6 @@ export function ProductCustomizer3D({
             />
           </group>
 
-          {/* Mannequin body lives at the scene root and positions itself based
-              on the garment's actual world-space bounding box, so we don't
-              need product-specific offset constants. */}
-          {config.wearable && tryOn && garmentBounds && (
-            <MannequinBody
-              size={bodySize}
-              gender={bodyGender}
-              garmentCenter={garmentBounds.center}
-              garmentSize={garmentBounds.size}
-            />
-          )}
-
-
           {/*
            * Decals MUST render at the scene root (outside the product <group>):
            * DecalGeometry generates vertices in WORLD space using the target
@@ -1971,7 +2213,12 @@ export function ProductCustomizer3D({
               onTransform={(patch) =>
                 updateElements((prev) =>
                   prev.map((x) =>
-                    x.id === el.id ? { ...x, ...patch } : x,
+                    x.id === el.id ? {
+                      ...x,
+                      ...patch,
+                      flatPosition: patch.position ? flatPositionFromWorld(patch.position, meshes) : x.flatPosition,
+                      surface: patch.position ? view : x.surface,
+                    } : x,
                   ),
                 )
               }
@@ -2009,6 +2256,11 @@ export function ProductCustomizer3D({
           enableDamping
           dampingFactor={0.08}
           enablePan={false}
+          // Pin the orbit target at world origin so the product stays
+          // dead-center in frame no matter how the sidebar width changes.
+          // Without this, resizes shift the perceived center of the viewport
+          // and the product appears drifted to one side.
+          target={[0, 0, 0]}
           minDistance={1.5}
           maxDistance={12}
           minPolarAngle={Math.PI / 6}
@@ -2016,17 +2268,29 @@ export function ProductCustomizer3D({
           autoRotate={autoRotate}
           autoRotateSpeed={autoRotateSpeed}
         />
+        <CanvasDesignDropTarget
+          meshes={meshes}
+          elements={elements}
+          view={view}
+          onDesignChange={onDesignChange}
+          onActiveElementChange={onActiveElementChange}
+        />
       </Canvas>
 
       {/* Placement hint */}
       {activeElement && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-slate-900/80 backdrop-blur text-[11px] font-semibold text-white shadow-lg pointer-events-none">
-          Click anywhere on the product to place · drag the gizmo to fine-tune
+          {placeOnClick ? 'Click the product to place · drag the handles to fine-tune' : 'Drag the product to rotate · turn on Place mode to place a layer'}
         </div>
       )}
 
-      {/* Customize/Appearance panel (all products) */}
-      <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2">
+      {/* Customize/Appearance panel was removed — its Product Color / Size /
+          Fabric controls live in the studio PRODUCT sidebar tab, and
+          Material Finish + Pattern were moved there too so the Customize
+          button no longer duplicated what the sidebar already offered.
+          The appearance state is still driven through `updateAppearance`,
+          but the UI is sidebar-only now. */}
+      <div className="absolute top-4 right-4 z-10 flex flex-col items-end gap-2" style={{ display: 'none' }}>
         <button
           onClick={() => setAppearanceOpen((v) => !v)}
           className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold shadow-md transition-all ${
@@ -2071,7 +2335,7 @@ export function ProductCustomizer3D({
                   {(Object.keys(MATERIAL_FINISHES) as MaterialFinish[]).map((k) => (
                     <button
                       key={k}
-                      onClick={() => setFinish(k)}
+                      onClick={() => updateAppearance({ finish: k })}
                       className={`flex flex-col items-center gap-1 px-1 py-1.5 rounded-lg font-semibold text-[10px] transition-all ${
                         finish === k
                           ? 'bg-blue-600 text-white shadow-md scale-105'
@@ -2128,7 +2392,7 @@ export function ProductCustomizer3D({
                         onClick={() => {
                           if (paintTargetName) {
                             setPaintColor(c.hex);
-                            setMeshColors((prev) => ({ ...prev, [paintTargetName]: c.hex }));
+                            updateAppearance({ meshColors: { ...meshColors, [paintTargetName]: c.hex } });
                           } else {
                             handleProductColorChange(c.hex);
                           }
@@ -2151,7 +2415,7 @@ export function ProductCustomizer3D({
                     onChange={(e) => {
                       if (paintTargetName) {
                         setPaintColor(e.target.value);
-                        setMeshColors((prev) => ({ ...prev, [paintTargetName]: e.target.value }));
+                        updateAppearance({ meshColors: { ...meshColors, [paintTargetName]: e.target.value } });
                       } else {
                         handleProductColorChange(e.target.value);
                       }
@@ -2189,7 +2453,7 @@ export function ProductCustomizer3D({
                   </button>
                   <button
                     onClick={() => {
-                      setMeshColors({});
+                      updateAppearance({ meshColors: {} });
                       setPaintTargetName(null);
                     }}
                     className="px-2.5 py-2 rounded-lg font-semibold text-[11px] bg-slate-50 text-slate-700 hover:bg-slate-100"
@@ -2219,7 +2483,7 @@ export function ProductCustomizer3D({
                   {(Object.keys(PATTERN_LABELS) as PatternKind[]).map((k) => (
                     <button
                       key={k}
-                      onClick={() => setPattern(k)}
+                      onClick={() => updateAppearance({ pattern: k })}
                       className="flex flex-col items-center gap-0.5"
                       title={PATTERN_LABELS[k]}
                     >
@@ -2246,7 +2510,7 @@ export function ProductCustomizer3D({
                       {COLOR_PALETTE.slice(0, 6).map((c) => (
                         <button
                           key={c.hex}
-                          onClick={() => setPatternAccent(c.hex)}
+                          onClick={() => updateAppearance({ patternAccent: c.hex })}
                           className={`w-6 h-6 rounded-md transition-transform ${
                             patternAccent.toLowerCase() === c.hex.toLowerCase()
                               ? 'ring-2 ring-blue-600 ring-offset-1 scale-110'
@@ -2259,7 +2523,7 @@ export function ProductCustomizer3D({
                       <input
                         type="color"
                         value={patternAccent}
-                        onChange={(e) => setPatternAccent(e.target.value)}
+                        onChange={(e) => updateAppearance({ patternAccent: e.target.value })}
                         className="w-6 h-6 rounded cursor-pointer border border-slate-200"
                         title="Custom accent"
                       />
@@ -2272,65 +2536,6 @@ export function ProductCustomizer3D({
         )}
       </div>
 
-      {/* Try-On controls (wearable products only) */}
-      {config.wearable && (
-        <div className="absolute bottom-4 left-4 z-10 flex items-center gap-2">
-          <button
-            onClick={() => setTryOn((v) => !v)}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold shadow-md transition-all ${
-              tryOn
-                ? 'bg-gradient-to-br from-emerald-500 to-emerald-700 text-white hover:from-emerald-600 hover:to-emerald-800 scale-105'
-                : 'bg-white text-slate-700 hover:bg-slate-50 hover:scale-105'
-            }`}
-          >
-            <span className="text-base leading-none">👤</span>
-            <span>{tryOn ? 'Try-On: On' : 'Try On Body'}</span>
-          </button>
-          {tryOn && (
-            <div
-              className="flex items-center gap-2 bg-white rounded-full shadow-md px-1.5 py-1"
-              style={{ animation: 'fadeIn 0.18s ease-out' }}
-            >
-              {/* Gender toggle */}
-              <div className="flex items-center gap-0.5">
-                {(['male', 'female'] as BodyGender[]).map((g) => (
-                  <button
-                    key={g}
-                    onClick={() => setBodyGender(g)}
-                    className={`px-2.5 h-7 rounded-full text-[11px] font-bold transition-colors ${
-                      bodyGender === g
-                        ? 'bg-blue-600 text-white shadow'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                    title={g === 'male' ? 'Male body' : 'Female body'}
-                  >
-                    {g === 'male' ? '♂ Man' : '♀ Woman'}
-                  </button>
-                ))}
-              </div>
-              {/* Divider */}
-              <div className="w-px h-5 bg-slate-200" />
-              {/* Size toggle */}
-              <div className="flex items-center gap-0.5">
-                {(Object.keys(BODY_SIZES) as BodySize[]).map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => setBodySize(s)}
-                    className={`w-7 h-7 rounded-full text-[11px] font-bold transition-colors ${
-                      bodySize === s
-                        ? 'bg-blue-600 text-white shadow'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                    title={`${BODY_SIZES[s].label} build`}
-                  >
-                    {BODY_SIZES[s].label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Animation keyframes */}
       <style>{`

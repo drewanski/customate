@@ -564,34 +564,138 @@ function staticCritique() {
 // (b) admins can tune the scene list for their brand voice without retraining.
 
 const MOCKUP_SCENES = {
-  // Apparel scenes — model wearing the product
+  // ─── Apparel scenes — model wearing the product ────────────────────────
   shirt: {
     default: 'A natural-looking lifestyle photograph of a person wearing this exact shirt. Soft daylight, neutral urban background (a coffee shop interior or a tree-lined sidewalk). Three-quarter angle, hands relaxed at their sides. Photo-realistic, magazine-quality, shallow depth of field.',
     studio: 'A clean studio photograph of a person modeling this exact shirt against a soft gray seamless backdrop. Even softbox lighting. Confident relaxed pose. Editorial fashion lookbook style.',
     outdoor: 'A candid lifestyle photo of a person wearing this exact shirt outside on a sunny day. Walking through a park or city street. Warm golden-hour lighting. Authentic, unposed feel.',
+    street: 'An editorial street-style photograph of a person wearing this exact shirt in an urban setting — brick wall or concrete backdrop, shallow depth of field, confident cross-armed pose. Magazine fashion photography.',
+    cafe: 'A warm candid lifestyle photograph of a person wearing this exact shirt seated inside a stylish coffee shop, ambient window light, a latte on the table beside them. Three-quarter angle.',
+    beach: 'A bright summer lifestyle photograph of a person wearing this exact shirt walking along a sandy beach. Soft ocean breeze in the hair, golden-hour backlight, relaxed confident pose.',
+  },
+  hoodie: {
+    default: 'A lifestyle photograph of a person wearing this exact hoodie, hood up, hands tucked in the kangaroo pocket. Cool urban light, confident streetwear pose. Three-quarter angle.',
+    studio: 'A clean studio portrait of a person modeling this exact hoodie against a dark seamless backdrop. Moody rim lighting. Fashion lookbook style.',
+    street: 'An editorial street photograph of a person wearing this exact hoodie in a city alley, crisp daylight, shallow depth of field.',
+    cozy: 'A warm candid photograph of a person wearing this exact hoodie seated by a sunlit window, holding a mug. Cozy at-home mood.',
+  },
+  longsleeve: {
+    default: 'A lifestyle photograph of a person wearing this exact long-sleeve shirt, sleeves at natural length, relaxed three-quarter pose. Soft daylight, neutral background.',
+    studio: 'A clean studio photograph of a person modeling this exact long-sleeve shirt against a seamless backdrop. Even softbox lighting.',
+    autumn: 'A warm autumn lifestyle photograph of a person wearing this exact long-sleeve shirt walking through a park with golden leaves. Golden-hour light.',
+  },
+  tanktop: {
+    default: 'A bright lifestyle photograph of a person wearing this exact tank top. Outdoor summer setting, soft natural light, three-quarter angle.',
+    gym: 'An action lifestyle photograph of an athletic person wearing this exact tank top mid-workout at a modern gym. Dramatic side-lighting, dynamic pose.',
+    beach: 'A sunlit beach lifestyle photograph of a person wearing this exact tank top with ocean waves blurred behind. Warm golden tones.',
   },
   jersey: {
     default: 'A dynamic action photograph of an athlete wearing this exact jersey. Sports field or gym setting. Mid-motion pose. Dramatic lighting suggesting intensity and performance.',
+    stadium: 'A dramatic photograph of an athlete wearing this exact jersey walking out onto a stadium field, floodlights behind them, confident stride. Sports hero portrait style.',
+    studio: 'A clean studio portrait of an athlete wearing this exact jersey against a seamless backdrop, arms crossed, confident pose. Pro-sports lookbook photography.',
+    bench: 'A candid photograph of an athlete wearing this exact jersey sitting on a bench in a locker-room setting, moody side light, pre-game intensity.',
   },
-  // Drinkware
+  polo: {
+    default: 'A professional lifestyle photograph of a person wearing this exact polo shirt. Clean background, relaxed three-quarter pose, soft daylight.',
+    outdoor: 'A country-club lifestyle photograph of a person wearing this exact polo shirt on a golf course, soft morning light, confident posture.',
+    studio: 'A clean studio portrait of a person modeling this exact polo shirt against a neutral backdrop. Corporate catalog style.',
+  },
+  apron: {
+    default: 'A lifestyle photograph of a person wearing this exact apron in a bright modern kitchen, holding a wooden spoon, warm natural light. Three-quarter angle.',
+    barista: 'A candid lifestyle photograph of a barista wearing this exact apron behind a coffee-shop counter, ambient warm lighting, steam rising from an espresso machine.',
+    bbq: 'A warm outdoor photograph of a person wearing this exact apron grilling outdoors, golden-hour light, relaxed smile.',
+  },
+  cap: {
+    default: 'A lifestyle photograph of a person wearing this exact baseball cap, facing slightly off-camera. Casual outdoor setting, soft daylight.',
+    studio: 'A clean studio portrait of a person modeling this exact cap against a seamless backdrop, confident pose. Streetwear lookbook style.',
+    outdoor: 'A candid outdoor lifestyle photograph of a person wearing this exact cap hiking a trail, warm golden-hour light, natural movement.',
+  },
+  beanie: {
+    default: 'A cozy lifestyle photograph of a person wearing this exact beanie, three-quarter angle, soft winter light. Relaxed expression.',
+    winter: 'A warm candid photograph of a person wearing this exact beanie outdoors on a snowy day, breath fogging slightly, rosy cheeks.',
+  },
+  socks: {
+    default: 'A close-up lifestyle photograph of a person wearing these exact socks, legs crossed on a cozy couch, soft daylight. Warm at-home mood.',
+    flatlay: 'A clean flat-lay photograph of these exact socks arranged neatly on a wooden surface beside a pair of sneakers and a book. Top-down, soft natural light.',
+    active: 'An athletic lifestyle photograph of a person wearing these exact socks tying running shoes, outdoor morning light, active vibe.',
+  },
+
+  // ─── Drinkware ─────────────────────────────────────────────────────────
   mug: {
     default: 'A cozy lifestyle photograph showing this exact mug filled with hot coffee on a wooden table. Steam gently rising. Morning sunlight from a window. A book and laptop softly out of focus in the background. Warm and inviting mood.',
     desk: 'This exact mug placed on a clean modern desk, half-full of espresso, beside a laptop. Office product photography style, top-down 3/4 angle, soft natural light.',
+    held: 'A lifestyle photograph of a person holding this exact mug with both hands wrapped around it, steam rising, soft window light, cozy mood. Face softly out of focus.',
+    gift: 'A lifestyle photograph of this exact mug on a kitchen counter next to a small gift box and dried flowers. Warm morning light, gift-ready presentation.',
   },
   tumbler: {
     default: 'A lifestyle photograph of someone holding this exact tumbler outdoors, with a scenic mountain or beach backdrop blurred behind. Natural light, active lifestyle vibe.',
+    gym: 'A lifestyle photograph of this exact tumbler on a gym bench next to a towel and dumbbells, soft side-lighting, active mood.',
+    desk: 'A clean product photograph of this exact tumbler on a modern office desk beside a laptop and notepad. Soft natural light, professional aesthetic.',
+    outdoor: 'An outdoor lifestyle photograph of this exact tumbler sitting on a rock during a hike, mountain vista blurred behind. Golden-hour light.',
   },
-  // Bags
+  bottle: {
+    default: 'A lifestyle photograph of this exact water bottle in a gym setting, placed beside a yoga mat and towel. Soft side-lighting, active vibe.',
+    outdoor: 'An outdoor adventure photograph of this exact water bottle clipped to a backpack with a scenic trail backdrop. Natural daylight.',
+    held: 'A lifestyle photograph of a person drinking from this exact water bottle after a run, sweat glistening, golden-hour sun flare.',
+  },
+
+  // ─── Bags ──────────────────────────────────────────────────────────────
   tote: {
     default: 'A street-style photograph of a person carrying this exact tote bag over their shoulder while walking through a city. Daylight, candid, authentic.',
     flatlay: 'A clean flat-lay photograph of this exact tote bag arranged with everyday items beside it (notebook, sunglasses, keys, a coffee). Top-down view, soft natural light, minimalist aesthetic.',
+    market: 'A warm lifestyle photograph of a person carrying this exact tote bag filled with produce and flowers from a farmers market. Golden-hour light.',
+    cafe: 'A lifestyle photograph of this exact tote bag resting on a chair at a coffee shop, softly out of focus. Window light, cozy mood.',
   },
-  // Accessories
+  backpack: {
+    default: 'A lifestyle photograph of a person wearing this exact backpack while walking through a city, three-quarter back angle. Candid, daylight.',
+    hike: 'An outdoor adventure photograph of a person wearing this exact backpack on a mountain trail, scenic vista behind, golden-hour light.',
+    campus: 'A candid campus lifestyle photograph of a student wearing this exact backpack walking between buildings, soft daylight.',
+  },
+
+  // ─── Home & Office ─────────────────────────────────────────────────────
   mousepad: {
     default: 'A clean photograph of this exact mousepad on a sleek desk setup, with a wireless mouse on top, mechanical keyboard at the edge of the frame. Professional gaming/workspace aesthetic. Soft side-lighting.',
+    gaming: 'A dramatic photograph of this exact mousepad on a gaming desk with RGB lighting, a gaming mouse on top, dark moody backdrop.',
+    office: 'A clean minimalist photograph of this exact mousepad on a tidy office desk with a laptop and plant, soft natural daylight.',
   },
+  pillow: {
+    default: 'A cozy lifestyle photograph of this exact throw pillow resting on a modern sofa in a well-lit living room. Soft daylight, inviting mood.',
+    bedroom: 'A soft warm lifestyle photograph of this exact pillow on a made bed with layered linens, morning window light.',
+    flatlay: 'A clean flat-lay photograph of this exact pillow arranged on a wooden floor with a folded blanket beside it. Top-down, natural light.',
+  },
+  blanket: {
+    default: 'A cozy lifestyle photograph of this exact blanket draped over a sofa in a modern living room. Soft daylight, inviting mood.',
+    picnic: 'A warm outdoor lifestyle photograph of this exact blanket spread on grass with a picnic basket and wildflowers. Golden-hour light.',
+  },
+  phonecase: {
+    default: 'A clean product photograph of this exact phone case on a modern phone, resting on a wooden desk beside sunglasses and keys. Soft daylight.',
+    held: 'A lifestyle photograph of a person holding a phone with this exact case, close-up on the hand with soft bokeh behind. Natural light.',
+    flatlay: 'A flat-lay photograph of a phone wearing this exact case arranged with everyday carry items (wallet, earbuds, keys). Top-down, natural light.',
+  },
+  sticker: {
+    default: 'A lifestyle photograph of this exact sticker applied to a laptop lid among other travel stickers. Candid workspace shot, soft daylight.',
+    waterbottle: 'A close-up lifestyle photograph of this exact sticker applied to a stainless-steel water bottle, held in hand, soft outdoor light.',
+    flatlay: 'A clean flat-lay photograph of this exact sticker peeled back slightly, arranged on a wooden surface beside a notebook and pen. Top-down, natural light.',
+  },
+  poster: {
+    default: 'A lifestyle photograph of this exact poster framed and hanging on a modern living-room wall above a sofa. Soft daylight, interior-design magazine style.',
+    bedroom: 'A warm lifestyle photograph of this exact poster framed above a bed with layered linens, morning light.',
+    gallery: 'A clean photograph of this exact poster framed in a gallery-style wall arrangement with other art. Even museum lighting.',
+  },
+  notebook: {
+    default: 'A clean flat-lay photograph of this exact notebook on a wooden desk with a pen, mug of coffee, and reading glasses beside it. Top-down, soft daylight.',
+    held: 'A lifestyle photograph of a person holding this exact notebook open in their lap, pen in hand, soft window light.',
+  },
+
+  // ─── Accessories ───────────────────────────────────────────────────────
   fan: {
     default: 'A lifestyle photograph of someone holding this exact hand fan, partly open, with their face softly out of focus. Warm summer light. Casual elegant mood.',
+    event: 'An elegant lifestyle photograph of a person holding this exact hand fan at an outdoor event, formal attire softly out of focus. Golden-hour light.',
+    flatlay: 'A clean flat-lay photograph of this exact hand fan arranged on a linen surface with dried flowers beside it. Top-down, soft natural light.',
+  },
+  keychain: {
+    default: 'A lifestyle photograph of this exact keychain attached to a set of keys on a wooden table. Shallow depth of field, soft daylight.',
+    held: 'A close-up lifestyle photograph of this exact keychain held in a hand, soft natural light, shallow depth of field.',
   },
 };
 
@@ -608,12 +712,30 @@ const MOCKUP_SCENES = {
 function normalizeProductType(input) {
   const k = String(input || '').toLowerCase();
   if (!k) return 'shirt';
-  if (k.includes('shirt') || k.includes('tee') || k.includes('apparel') || k.includes('clothing')) return 'shirt';
+  // Order matters — check specific matches before generic "shirt"/"apparel"
+  if (k.includes('hoodie') || k.includes('sweatshirt') || k.includes('pullover')) return 'hoodie';
+  if (k.includes('longsleeve') || k.includes('long-sleeve') || k.includes('long sleeve')) return 'longsleeve';
+  if (k.includes('tank') || k.includes('singlet')) return 'tanktop';
+  if (k.includes('polo')) return 'polo';
   if (k.includes('jersey')) return 'jersey';
+  if (k.includes('apron')) return 'apron';
+  if (k.includes('cap') || k.includes('hat') || k.includes('snapback') || k.includes('trucker')) return 'cap';
+  if (k.includes('beanie')) return 'beanie';
+  if (k.includes('sock')) return 'socks';
+  if (k.includes('shirt') || k.includes('tee') || k.includes('t-shirt') || k.includes('apparel') || k.includes('clothing')) return 'shirt';
   if (k.includes('tumbler')) return 'tumbler';
+  if (k.includes('bottle') || k.includes('flask')) return 'bottle';
   if (k.includes('mug') || k.includes('drinkware') || k.includes('cup')) return 'mug';
-  if (k.includes('mouse') || k.includes('mousepad') || k.includes('pad')) return 'mousepad';
+  if (k.includes('backpack') || k.includes('rucksack')) return 'backpack';
   if (k.includes('tote') || k.includes('bag') || k.includes('pouch') || k.includes('purse')) return 'tote';
+  if (k.includes('mouse') || k.includes('mousepad') || k.includes('deskmat') || k.includes('desk mat')) return 'mousepad';
+  if (k.includes('pillow') || k.includes('cushion')) return 'pillow';
+  if (k.includes('blanket') || k.includes('throw')) return 'blanket';
+  if (k.includes('phone') || k.includes('case')) return 'phonecase';
+  if (k.includes('sticker') || k.includes('decal')) return 'sticker';
+  if (k.includes('poster') || k.includes('print') || k.includes('art')) return 'poster';
+  if (k.includes('notebook') || k.includes('journal')) return 'notebook';
+  if (k.includes('keychain') || k.includes('key ring')) return 'keychain';
   if (k.includes('fan')) return 'fan';
   if (k.includes('accessor') || k.includes('promo')) return 'shirt'; // safest catch-all
   return MOCKUP_SCENES[k] ? k : 'shirt';
@@ -630,7 +752,10 @@ function pickMockupScene(productType, scene) {
  * make sense for these — putting a "slim build" preset on a mug would just
  * confuse Gemini.
  */
-const WEARABLE_TYPES = new Set(['shirt', 'jersey']);
+const WEARABLE_TYPES = new Set([
+  'shirt', 'hoodie', 'longsleeve', 'tanktop', 'polo', 'jersey',
+  'apron', 'cap', 'beanie', 'socks',
+]);
 
 export function isWearable(productType) {
   return WEARABLE_TYPES.has(normalizeProductType(productType));
@@ -639,24 +764,121 @@ export function isWearable(productType) {
 /**
  * Body-size presets for wearables. Maps a stable key (the UI sends these
  * as chip values) to a concrete physical description Gemini can render
- * reliably. Includes both build and height where useful — Gemini interprets
- * "slim" alone ambiguously, but "slim build, average height ~5'10''" is
- * unambiguous.
+ * reliably. Each entry has:
+ *   - prompt: concrete physical description injected into the Gemini directive
+ *   - label:  user-facing display label
+ *   - hint:   short secondary line (height / build summary) for the chip
  *
  * Carefully neutral on gender + ethnicity to avoid bias in defaults; the
- * customer can override with the free-text `customDescription` field.
+ * customer picks gender/skin tone with their own pickers below.
  */
 export const BODY_SIZE_PRESETS = {
-  slim: 'slim build, lean physique, average height around 5\'10"',
-  medium: 'average build, balanced proportions, average height around 5\'9"',
-  athletic: 'athletic build, toned and muscular, around 6\' tall',
-  large: 'broader build, larger frame, around 6\' tall',
-  plus: 'fuller, plus-size figure, confident posture, average height',
-  petite: 'petite build, smaller frame, around 5\'4"',
+  petite: {
+    prompt: 'petite build, smaller frame, approximately 5\'2" tall',
+    label: 'Petite',
+    hint: '≈ 5\'2"',
+  },
+  slim: {
+    prompt: 'slim build, lean physique, approximately 5\'8" tall',
+    label: 'Slim',
+    hint: '≈ 5\'8"',
+  },
+  medium: {
+    prompt: 'average build, balanced proportions, approximately 5\'9" tall',
+    label: 'Average',
+    hint: '≈ 5\'9"',
+  },
+  athletic: {
+    prompt: 'athletic build, toned and muscular, approximately 6\' tall',
+    label: 'Athletic',
+    hint: '≈ 6\'0"',
+  },
+  tall: {
+    prompt: 'tall lean build, long proportions, approximately 6\'3" tall',
+    label: 'Tall',
+    hint: '≈ 6\'3"',
+  },
+  large: {
+    prompt: 'broader build, larger frame, approximately 6\' tall',
+    label: 'Broad',
+    hint: '≈ 6\'0"',
+  },
+  curvy: {
+    prompt: 'curvy hourglass figure, confident posture, approximately 5\'6" tall',
+    label: 'Curvy',
+    hint: '≈ 5\'6"',
+  },
+  plus: {
+    prompt: 'fuller, plus-size figure, confident posture, approximately 5\'7" tall',
+    label: 'Plus size',
+    hint: '≈ 5\'7"',
+  },
+  teen: {
+    prompt: 'teenage build, youthful proportions, approximately 5\'5" tall',
+    label: 'Teen',
+    hint: '≈ 5\'5"',
+  },
+  child: {
+    prompt: 'child, 8–10 years old, youthful proportions, approximately 4\'6" tall',
+    label: 'Child',
+    hint: '8–10 yrs',
+  },
 };
 
 export function listBodySizes() {
   return Object.keys(BODY_SIZE_PRESETS);
+}
+
+/** Expose rich metadata so the UI can render labels + hints without duplicating the table. */
+export function listBodySizeMeta() {
+  return Object.entries(BODY_SIZE_PRESETS).map(([key, v]) => ({
+    key,
+    label: v.label,
+    hint: v.hint,
+  }));
+}
+
+/**
+ * Gender presets — carefully neutral defaults, with explicit options so the
+ * user can see themselves represented. `any` = let Gemini decide.
+ */
+export const GENDER_PRESETS = {
+  any: { prompt: '', label: 'Any' },
+  woman: { prompt: 'adult woman', label: 'Woman' },
+  man: { prompt: 'adult man', label: 'Man' },
+  nonbinary: { prompt: 'androgynous non-binary adult', label: 'Non-binary' },
+};
+
+export function listGenders() {
+  return Object.keys(GENDER_PRESETS);
+}
+export function listGenderMeta() {
+  return Object.entries(GENDER_PRESETS).map(([key, v]) => ({ key, label: v.label }));
+}
+
+/**
+ * Skin tone presets — uses the Fitzpatrick-inspired spectrum but with
+ * descriptive, neutral language rather than numeric tiers.
+ */
+export const SKIN_TONE_PRESETS = {
+  any: { prompt: '', label: 'Any', swatch: '#c9a383' },
+  fair: { prompt: 'fair skin tone', label: 'Fair', swatch: '#f6d2b1' },
+  light: { prompt: 'light skin tone', label: 'Light', swatch: '#eac29a' },
+  medium: { prompt: 'medium skin tone', label: 'Medium', swatch: '#c89272' },
+  tan: { prompt: 'tan skin tone', label: 'Tan', swatch: '#a97553' },
+  deep: { prompt: 'deep brown skin tone', label: 'Deep', swatch: '#75472e' },
+  dark: { prompt: 'rich dark skin tone', label: 'Dark', swatch: '#4a2c1c' },
+};
+
+export function listSkinTones() {
+  return Object.keys(SKIN_TONE_PRESETS);
+}
+export function listSkinToneMeta() {
+  return Object.entries(SKIN_TONE_PRESETS).map(([key, v]) => ({
+    key,
+    label: v.label,
+    swatch: v.swatch,
+  }));
 }
 
 /**
@@ -686,6 +908,8 @@ export async function generateMockup({
   productName,
   scene = 'default',
   bodySize = '',
+  gender = '',
+  skinTone = '',
   customDescription = '',
 }) {
   if (!designImage) throw new Error('designImage is required');
@@ -716,13 +940,22 @@ export async function generateMockup({
   const sceneDesc = pickMockupScene(productType, scene);
   const isWear = isWearable(productType);
 
-  // Body-size addition — wearables only. Non-wearables (mug, tote) get nothing
-  // for this slot so Gemini doesn't try to insert a model where there shouldn't
-  // be one (e.g. "slim build" doesn't make sense on a mug photo).
-  const bodySizeDesc =
-    isWear && bodySize && BODY_SIZE_PRESETS[bodySize]
-      ? `Model build: ${BODY_SIZE_PRESETS[bodySize]}.`
-      : '';
+  // Compose the model-description line from gender + skin tone + body size.
+  // All three are optional and only used for wearables (no human model on a mug).
+  // Each is skipped when empty / `any`, so the user can mix and match.
+  let modelLine = '';
+  if (isWear) {
+    const bodyEntry =
+      bodySize && BODY_SIZE_PRESETS[bodySize] ? BODY_SIZE_PRESETS[bodySize].prompt : '';
+    const genderEntry =
+      gender && gender !== 'any' && GENDER_PRESETS[gender] ? GENDER_PRESETS[gender].prompt : '';
+    const skinEntry =
+      skinTone && skinTone !== 'any' && SKIN_TONE_PRESETS[skinTone]
+        ? SKIN_TONE_PRESETS[skinTone].prompt
+        : '';
+    const parts = [genderEntry, bodyEntry, skinEntry].filter(Boolean);
+    if (parts.length) modelLine = `The model should be: ${parts.join(', ')}.`;
+  }
 
   // Free-text custom override. Capped to 300 chars to keep the prompt
   // bounded and reduce risk of prompt-injection (the user can't sneak in
@@ -736,12 +969,13 @@ export async function generateMockup({
     `Generate a photo-realistic lifestyle product photograph.`,
     `The provided image shows the customer's customized ${productName || productType || 'product'} with their personal design printed on it.`,
     `Recreate it as: ${sceneDesc}`,
-    bodySizeDesc,
+    modelLine,
     customLine,
     `CRITICAL constraints:`,
     `- Preserve the printed design on the product EXACTLY as shown in the input image. Do not redraw, restyle, or reinterpret the design. The colors, shapes, text, and placement of the artwork must match the input perfectly.`,
     `- The product itself (shape, color, material) must remain accurate to the input.`,
     `- Only the scene around the product (lighting, background, model pose, environment) should be generated.`,
+    `- The model should look natural and authentic, with realistic skin, natural proportions, and a genuine expression.`,
     `- Output a single square image, no watermarks, no text overlays, no logos other than what is on the product.`,
   ].filter(Boolean).join('\n');
 
@@ -750,7 +984,7 @@ export async function generateMockup({
   // disambiguate user designs without storing megabytes of image data in
   // the cache key) and a short hash of the custom text for full-fidelity.
   const customHash = customSafe ? crypto.createHash('sha1').update(customSafe).digest('hex').slice(0, 12) : '';
-  const key = cacheKey(['mockup', productType, scene, bodySize || '', customHash, base64.slice(0, 64)]);
+  const key = cacheKey(['mockup', productType, scene, bodySize || '', gender || '', skinTone || '', customHash, base64.slice(0, 64)]);
   const cached = cacheGet(key);
   if (cached) return { ...cached, fromCache: true };
 
@@ -783,6 +1017,8 @@ export async function generateMockup({
         fallback: false,
         scene,
         bodySize: isWear ? bodySize : '',
+        gender: isWear ? gender : '',
+        skinTone: isWear ? skinTone : '',
         customDescription: customSafe,
       };
       cacheSet(key, out);

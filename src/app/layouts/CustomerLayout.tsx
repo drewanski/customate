@@ -13,6 +13,10 @@ import { ChatToast } from '../components/chat/ChatToast';
 
 export function CustomerLayout() {
   const location = useLocation();
+  // The studio owns its own compact header and must fit inside the viewport.
+  // Leaving the storefront header/footer mounted makes the document taller
+  // than the viewport, so the entire 3D workspace scrolls away with the page.
+  const isCustomizationStudio = location.pathname.includes('/customize');
   const navigate = useNavigate();
   const { totalItems } = useCart();
   const { user, loading } = useAuth();
@@ -131,10 +135,10 @@ export function CustomerLayout() {
   ];
   
   return (
-    <div className="min-h-screen flex flex-col bg-[#f1f1f1]">
+    <div className={`customer-experience flex flex-col bg-[#f1f1f1] ${isCustomizationStudio ? 'h-dvh min-h-0 overflow-hidden' : 'min-h-screen'}`}>
       {/* Header */}
-      <header className="bg-[#f1f1f1] border-b border-gray-200 sticky top-0 z-40">
-        <div className="max-w-7xl mx-auto px-4 py-4">
+      {!isCustomizationStudio && <header className="customer-header bg-[#f1f1f1] border-b border-gray-200 sticky top-0 z-40">
+        <div className="customer-header-inner max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2">
               <img
@@ -203,15 +207,15 @@ export function CustomerLayout() {
             </div>
           </div>
         </div>
-      </header>
+      </header>}
       
       {/* Main */}
-      <main className="flex-1 bg-[#f1f1f1]">
+      <main className={`customer-main flex-1 bg-[#f1f1f1] ${isCustomizationStudio ? 'min-h-0 overflow-hidden' : ''}`}>
         <Outlet />
       </main>
       
       {/* Footer */}
-      <footer className="bg-[#f1f1f1] border-t border-gray-200 mt-12">
+      {!isCustomizationStudio && <footer className="customer-footer bg-[#f1f1f1] border-t border-gray-200 mt-12">
         <div className="max-w-7xl mx-auto px-4 py-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             <div>
@@ -242,7 +246,7 @@ export function CustomerLayout() {
             © 2026 CustoMate - Bryle Closet Printing Services. All rights reserved.
           </div>
         </div>
-      </footer>
+      </footer>}
       {/* Search overlay */}
       {searchOpen && (
         <div
@@ -387,8 +391,8 @@ export function CustomerLayout() {
           </div>
         </div>
       )}
-      <Chatbot />
-      <ChatToast toast={chatToast} onDismiss={dismissToast} viewerRole="customer" />
+      {!isCustomizationStudio && <Chatbot />}
+      {!isCustomizationStudio && <ChatToast toast={chatToast} onDismiss={dismissToast} viewerRole="customer" />}
     </div>
   );
 }

@@ -28,6 +28,30 @@ export const PRINT_SIZE_FEE = {
 export const BULK_DISCOUNT_PER_ITEM = 10;
 export const BULK_DISCOUNT_THRESHOLD = 30;
 export const RUSH_FEE_PER_ITEM = 20;
+export const FIRST_DESIGN_LAYER_FEE = 65;
+export const ADDITIONAL_DESIGN_LAYER_FEE = 35;
+
+/** Price visible, non-empty design layers using the agreed per-item rates. */
+export function getDesignLayerPricing(customization = {}) {
+  const elements = customization.designConfig?.designElements;
+  let billable = [];
+  if (Array.isArray(elements) && elements.length > 0) {
+    billable = elements.filter((element) =>
+      element && !element.hidden && ['text', 'image', 'icon'].includes(String(element.type || '')) &&
+      typeof element.content === 'string' && element.content.trim().length > 0,
+    );
+  } else {
+    if (typeof customization.text === 'string' && customization.text.trim()) billable.push({ type: 'text', content: customization.text });
+    if (typeof customization.image === 'string' && customization.image.trim()) billable.push({ type: 'image', content: customization.image });
+  }
+  const textCount = billable.filter((element) => element.type === 'text').length;
+  const imageCount = billable.filter((element) => element.type === 'image' || element.type === 'icon').length;
+  const otherCount = Math.max(0, billable.length - textCount - imageCount);
+  const totalCount = billable.length;
+  const firstLayerFee = totalCount > 0 ? FIRST_DESIGN_LAYER_FEE : 0;
+  const additionalLayersFee = Math.max(0, totalCount - 1) * ADDITIONAL_DESIGN_LAYER_FEE;
+  return { totalCount, textCount, imageCount, otherCount, firstLayerFee, additionalLayersFee, totalFee: firstLayerFee + additionalLayersFee };
+}
 
 export function availablePrintingMethods(category, fabric) {
   if (category === 'mug')                return ['sublimation'];
@@ -110,15 +134,19 @@ export function estimateUnitPrice(item) {
   const allowed = availablePrintingMethods(cat, c.fabric);
   let method = c.printingMethod || allowed[0];
   if (!allowed.includes(method)) method = allowed[0];
+  const designLayerPricing = getDesignLayerPricing(c);
 
   return {
     category: cat,
     base, baseLabel,
     printSize, printSizeFee,
     printingMethod: method,
+    designLayerPricing,
+    designFee: designLayerPricing.totalFee,
     unit: base + printSizeFee
       + (Number(c.fabricPriceModifier) || 0)
-      + (Number(c.shirtTypePriceModifier) || 0),
+      + (Number(c.shirtTypePriceModifier) || 0)
+      + designLayerPricing.totalFee,
   };
 }
 
@@ -160,6 +188,18 @@ export function quotationLinesFromEstimate(est) {
     out.push({ label: parts.join(' '), amount: l.unit.base * l.quantity });
     if (l.unit.printSizeFee > 0) {
       out.push({ label: `${l.unit.printSize.toUpperCase()} print · × ${l.quantity}`, amount: l.unit.printSizeFee * l.quantity });
+    }
+    if (l.unit.designFee > 0) {
+      const { totalCount, textCount, imageCount, otherCount, firstLayerFee, additionalLayersFee } = l.unit.designLayerPricing;
+      const layerTypes = [textCount ? `${textCount} text` : '', imageCount ? `${imageCount} artwork` : '', otherCount ? `${otherCount} other` : ''].filter(Boolean).join(', ');
+      const rate = additionalLayersFee > 0
+        ? `₱${firstLayerFee} first + ${totalCount - 1} × ₱${ADDITIONAL_DESIGN_LAYER_FEE} additional`
+        : `₱${firstLayerFee} first layer`;
+      out.push({ label: `Design fee · ${totalCount} layer${totalCount === 1 ? '' : 's'} (${layerTypes}; ${rate}) × ${l.quantity}`, amount: l.unit.designFee * l.quantity });
+    }
+    const variantSurcharge = Math.max(0, l.unit.unit - l.unit.base - l.unit.printSizeFee - l.unit.designFee);
+    if (variantSurcharge > 0) {
+      out.push({ label: `Fabric / product variant surcharge · × ${l.quantity}`, amount: variantSurcharge * l.quantity });
     }
     if (l.bulkDiscount > 0) {
       out.push({ label: `Bulk discount (≥${BULK_DISCOUNT_THRESHOLD} pcs · −₱${BULK_DISCOUNT_PER_ITEM}/pc)`, amount: -l.bulkDiscount });

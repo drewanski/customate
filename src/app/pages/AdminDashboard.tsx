@@ -396,38 +396,34 @@ export default function AdminDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="admin-page min-h-screen bg-slate-50">
       {/* HERO HEADER */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700">
-        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} />
-        <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-purple-500/20 blur-3xl" />
-
-        <div className="relative max-w-7xl mx-auto px-6 lg:px-8 pt-10 pb-20">
+      <div className="bg-white border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-8 pb-5">
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm border border-white/20 text-white text-xs font-medium mb-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-blue-800 text-xs font-semibold mb-3">
                 <Sparkles className="w-3.5 h-3.5" />
                 Admin Workspace
               </div>
-              <h1 className="text-3xl lg:text-4xl font-black text-white tracking-tight">
+              <h1 className="text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight">
                 Welcome back, {user.name?.split(' ')[0] || 'Admin'}
               </h1>
-              <p className="text-white/70 mt-1 text-sm lg:text-base">
+              <p className="text-slate-600 mt-1 text-sm lg:text-base">
                 Here's a snapshot of your store today.
               </p>
             </div>
 
             <div className="flex items-center gap-3">
               <NotificationBell userRole="admin" />
-              <div className="flex items-center gap-2 px-3 py-2 rounded-full bg-white/15 backdrop-blur-sm border border-white/20 text-white text-sm font-medium">
+              <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-sm font-medium">
                 <Shield className="w-4 h-4" />
                 <span className="capitalize">{user.role || 'admin'}</span>
               </div>
               {activeTab === 'inventory' && (
                 <button
                   onClick={() => handleOpenModal()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white text-slate-900 text-sm font-semibold shadow-lg hover:shadow-xl transition"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition"
                 >
                   <Plus className="w-4 h-4" />
                   New Item
@@ -437,7 +433,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* TAB PILLS */}
-          <div className="mt-8 inline-flex p-1 rounded-full bg-white/10 backdrop-blur-sm border border-white/20">
+          <div className="mt-6 inline-flex flex-wrap gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
             {tabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
@@ -447,8 +443,8 @@ export default function AdminDashboard() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition ${
                     isActive
-                      ? 'bg-white text-slate-900 shadow-sm'
-                      : 'text-white/80 hover:text-white'
+                      ? 'bg-white text-slate-900 shadow-sm border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
@@ -461,7 +457,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* CONTENT */}
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 -mt-12 relative z-10 pb-16">
+      <div className="max-w-7xl mx-auto px-6 lg:px-8 pt-6 pb-16">
         {activeTab === 'overview' && (
           <div className="space-y-6">
             {/* Compact stat strip — was four giant cards, demoted to a thin

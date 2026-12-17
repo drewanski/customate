@@ -3,8 +3,14 @@ import { Sparkles } from 'lucide-react';
 import { shapeToDataUrl } from '../../utils/shapeGenerator';
 
 interface Props {
-  /** Called with a partial customization object to merge into state. */
-  onApply: (changes: Partial<TemplateOutput>) => void;
+  onApply: (changes: Partial<TemplateOutput>, templateId: string) => void;
+  activeTemplateId?: string | null;
+  activePreview?: Partial<TemplateOutput> & {
+    textScale?: number;
+    textPosition?: { x: number; y: number };
+    imagePosition?: { x: number; y: number };
+  };
+  productName?: string;
 }
 
 /**
@@ -27,13 +33,56 @@ export interface TemplateOutput {
   imageScale: number;
 }
 
+function MiniProductPreview({
+  productName, productColor, text, color, font, textLetterSpacing, textScale, image, imageScale, textStroke, textStrokeColor, textShadowColor,
+  textPosition, imagePosition,
+}: {
+  productName?: string; productColor: string; text: string; color: string; font?: string; textLetterSpacing?: number; textScale?: number; image?: string; imageScale?: number;
+  textStroke: number; textStrokeColor: string; textShadowColor: string;
+  textPosition?: { x: number; y: number }; imagePosition?: { x: number; y: number };
+}) {
+  const kind = /tote|bag|purse/i.test(productName || '') ? 'bag'
+    : /mug|tumbler|cup/i.test(productName || '') ? 'mug'
+      : /mouse.?pad/i.test(productName || '') ? 'pad'
+        : /fan/i.test(productName || '') ? 'fan' : 'shirt';
+  const centerX = kind === 'mug' ? 47 : 50;
+  const centerY = kind === 'shirt' ? 44 : kind === 'bag' ? 48 : 43;
+  const designX = centerX - 17 + ((textPosition?.x ?? 50) / 100) * 34;
+  const designY = centerY - 17 + ((textPosition?.y ?? 50) / 100) * 34;
+  const artX = centerX - 17 + ((imagePosition?.x ?? 50) / 100) * 34;
+  const artY = centerY - 17 + ((imagePosition?.y ?? 50) / 100) * 34;
+  const shapeSize = 16 * Math.min(1.8, Math.max(.5, imageScale || 1));
+  const fontSize = (text.length > 9 ? 5.5 : text.length > 6 ? 7 : 9) * Math.min(1.6, Math.max(.5, textScale || 1));
+
+  return <div className="template-preview-scene" aria-hidden="true"><svg viewBox="0 0 100 82" className="template-preview-product">
+    {kind === 'shirt' && <>
+      <path d="M35 9 21 14 8 34l14 8 8-11-1 39h42l-1-39 8 11 14-8-13-20L65 9l-9-3c-2 6-10 9-16 7-3-1-5-3-6-7z" fill={productColor} stroke="#756f65" strokeWidth="1.25" strokeLinejoin="round" />
+      <path d="M39 8c2 5 6 7 10 7s8-2 10-7" fill="none" stroke="#756f65" strokeWidth="1.25" />
+    </>}
+    {kind === 'bag' && <>
+      <path d="M35 28v-9c0-10 6-15 15-15s15 5 15 15v9" fill="none" stroke="#756f65" strokeWidth="4" strokeLinecap="round" />
+      <path d="M23 24h54l-4 49H27z" fill={productColor} stroke="#756f65" strokeWidth="1.25" strokeLinejoin="round" />
+    </>}
+    {kind === 'mug' && <>
+      <path d="M23 20h48v49H27z" fill={productColor} stroke="#756f65" strokeWidth="1.25" strokeLinejoin="round" />
+      <path d="M71 29h7c13 0 13 25 0 25h-7" fill="none" stroke="#756f65" strokeWidth="4" />
+    </>}
+    {kind === 'pad' && <rect x="15" y="16" width="70" height="52" rx="7" fill={productColor} stroke="#756f65" strokeWidth="1.25" />}
+    {kind === 'fan' && <>
+      <path d="M50 17c-7-14-26-13-32-3 5 11 14 19 30 22zM52 17c7-14 26-13 32-3-5 11-14 19-30 22zM48 21C39 8 21 13 18 27c8 8 18 11 30 10zM54 21c9-13 27-8 30 6-8 8-18 11-30 10zM50 20v45" fill={productColor} stroke="#756f65" strokeWidth="1.4" strokeLinejoin="round" />
+      <circle cx="50" cy="20" r="4" fill="#756f65" />
+    </>}
+    {image && <image href={image} x={artX - shapeSize / 2} y={artY - shapeSize / 2} width={shapeSize} height={shapeSize} preserveAspectRatio="xMidYMid meet" />}
+    {text && <text x={designX} y={designY} textAnchor="middle" dominantBaseline="middle" fontFamily={font || 'Arial, sans-serif'} fontWeight="800" fontSize={fontSize} letterSpacing={Math.min(textLetterSpacing || 0, 2)} fill={color} stroke={textStroke ? textStrokeColor : 'none'} strokeWidth={Math.min(textStroke * .45, 1.8)} paintOrder="stroke fill" style={{ filter: textShadowColor ? `drop-shadow(0 1px 1px ${textShadowColor})` : undefined }}>{text}</text>}
+  </svg></div>;
+}
+
 interface Template {
   id: string;
   name: string;
   category: 'sports' | 'minimal' | 'bold' | 'fun' | 'vintage';
   description: string;
-  swatchA: string;          // gradient swatch for preview tile
-  swatchB: string;
+  swatchA: string;          // flat product color shown behind the artwork
   textPreview: string;      // small text shown on the swatch
   build: () => Partial<TemplateOutput>;
 }
@@ -46,7 +95,6 @@ const TEMPLATES: Template[] = [
     category: 'sports',
     description: 'Bold outlined number plate, athletic feel',
     swatchA: '#1e3a8a',
-    swatchB: '#fbbf24',
     textPreview: '23',
     build: () => ({
       text: '23',
@@ -66,7 +114,6 @@ const TEMPLATES: Template[] = [
     category: 'sports',
     description: 'Red & white with chunky outline',
     swatchA: '#dc2626',
-    swatchB: '#ffffff',
     textPreview: 'MVP',
     build: () => ({
       text: 'MVP',
@@ -88,7 +135,6 @@ const TEMPLATES: Template[] = [
     category: 'minimal',
     description: 'Clean wordmark, modern feel',
     swatchA: '#ffffff',
-    swatchB: '#000000',
     textPreview: 'Aa',
     build: () => ({
       text: 'Less is More',
@@ -108,7 +154,6 @@ const TEMPLATES: Template[] = [
     category: 'minimal',
     description: 'Centered initial inside a circle',
     swatchA: '#0f172a',
-    swatchB: '#ffffff',
     textPreview: 'C',
     build: () => ({
       text: 'C',
@@ -132,7 +177,6 @@ const TEMPLATES: Template[] = [
     category: 'bold',
     description: 'Heavy stroke, neon pop, wide spacing',
     swatchA: '#000000',
-    swatchB: '#22d3ee',
     textPreview: 'LIVE',
     build: () => ({
       text: 'LIVE LOUD',
@@ -152,7 +196,6 @@ const TEMPLATES: Template[] = [
     category: 'bold',
     description: 'Warm orange on cream',
     swatchA: '#fed7aa',
-    swatchB: '#ea580c',
     textPreview: 'SUN',
     build: () => ({
       text: 'SUNSET',
@@ -174,7 +217,6 @@ const TEMPLATES: Template[] = [
     category: 'fun',
     description: 'Yellow star + bold tag',
     swatchA: '#facc15',
-    swatchB: '#1e293b',
     textPreview: '★',
     build: () => ({
       text: 'STAR',
@@ -196,7 +238,6 @@ const TEMPLATES: Template[] = [
     category: 'fun',
     description: 'Heart graphic with playful script',
     swatchA: '#fbcfe8',
-    swatchB: '#be123c',
     textPreview: '♥',
     build: () => ({
       text: 'Love',
@@ -220,7 +261,6 @@ const TEMPLATES: Template[] = [
     category: 'vintage',
     description: 'Cream + olive serif look',
     swatchA: '#fef3c7',
-    swatchB: '#65a30d',
     textPreview: 'EST',
     build: () => ({
       text: 'EST. 2026',
@@ -240,7 +280,6 @@ const TEMPLATES: Template[] = [
     category: 'vintage',
     description: 'Navy & gold collegiate vibe',
     swatchA: '#1e3a5f',
-    swatchB: '#d4a017',
     textPreview: 'CLUB',
     build: () => ({
       text: 'CLUB',
@@ -270,12 +309,12 @@ const CATEGORIES: { id: Template['category']; label: string }[] = [
  * one go — perfect for "I don't know where to start" customers and for fast
  * capstone-defense demos.
  */
-export function TemplatesPanel({ onApply }: Props) {
+export function TemplatesPanel({ onApply, activeTemplateId, activePreview, productName }: Props) {
   const [active, setActive] = React.useState<Template['category'] | 'all'>('all');
   const visible = active === 'all' ? TEMPLATES : TEMPLATES.filter((t) => t.category === active);
 
   return (
-    <div className="bg-gradient-to-br from-slate-50 via-white to-blue-50/30 rounded-2xl p-4 border border-slate-100 space-y-3">
+    <div className="bg-[#f4f2ec] rounded-2xl p-4 border border-slate-100 space-y-3">
       <div className="flex items-center gap-2">
         <Sparkles className="w-4 h-4 text-fuchsia-600" />
         <h3 className="text-[11px] font-bold text-slate-700 uppercase tracking-wider">Design Templates</h3>
@@ -301,32 +340,42 @@ export function TemplatesPanel({ onApply }: Props) {
 
       {/* Template tiles */}
       <div className="grid grid-cols-2 gap-2">
-        {visible.map((t) => (
-          <button
+        {visible.map((t) => {
+          const preset = t.build();
+          const selected = activeTemplateId === t.id;
+          const preview = selected ? { ...preset, ...activePreview } : preset;
+          return <button
             key={t.id}
-            onClick={() => onApply(t.build())}
-            className="text-left bg-white rounded-xl border border-slate-200 overflow-hidden hover:border-blue-400 hover:shadow-md hover:-translate-y-0.5 transition-all"
+            onClick={() => onApply(preset, t.id)}
+            aria-pressed={selected}
+            className={`template-card text-left bg-white rounded-xl border overflow-hidden transition-all ${selected ? 'is-selected' : 'border-slate-200 hover:border-slate-400 hover:shadow-md hover:-translate-y-0.5'}`}
             title={t.description}
           >
-            <div
-              className="h-16 flex items-center justify-center relative overflow-hidden"
-              style={{
-                background: `linear-gradient(135deg, ${t.swatchA} 0%, ${t.swatchA} 50%, ${t.swatchB} 50%, ${t.swatchB} 100%)`,
-              }}
-            >
-              <span
-                className="font-black text-xl drop-shadow-sm"
-                style={{ color: t.swatchA === '#ffffff' || t.swatchA === '#fef3c7' || t.swatchA === '#fed7aa' || t.swatchA === '#fbcfe8' || t.swatchA === '#facc15' ? '#0f172a' : '#ffffff' }}
-              >
-                {t.textPreview}
-              </span>
+            <div className="template-preview h-20 flex items-center justify-center relative overflow-hidden">
+              {selected && <span className="template-selected-badge">Selected</span>}
+              <MiniProductPreview
+                productName={productName}
+                productColor={preview.productColor || t.swatchA}
+                text={selected ? (preview.text ?? '') : t.textPreview}
+                color={preview.color || '#111111'}
+                font={preview.font}
+                textLetterSpacing={preview.textLetterSpacing}
+                textScale={selected ? activePreview?.textScale : 1}
+                image={preview.image || undefined}
+                imageScale={preview.imageScale}
+                textStroke={preview.textStroke || 0}
+                textStrokeColor={preview.textStrokeColor || '#ffffff'}
+                textShadowColor={preview.textShadowColor || ''}
+                textPosition={selected ? activePreview?.textPosition : undefined}
+                imagePosition={selected ? activePreview?.imagePosition : undefined}
+              />
             </div>
             <div className="px-2.5 py-1.5">
-              <p className="text-[11px] font-black text-slate-900 truncate">{t.name}</p>
-              <p className="text-[9px] text-slate-500 truncate">{t.description}</p>
+              <p className="template-card-name text-[11px] font-black text-slate-900">{t.name}</p>
+              <p className="template-card-description text-[9px] text-slate-500">{t.description}</p>
             </div>
-          </button>
-        ))}
+          </button>;
+        })}
       </div>
     </div>
   );

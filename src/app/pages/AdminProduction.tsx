@@ -74,6 +74,7 @@ function weekRangeAround(date: Date) {
 export function AdminProduction() {
   const [tab, setTab] = useState<'queue' | 'calendar' | 'pipeline'>('queue');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   // Data
   const [queue, setQueue] = useState<any[]>([]);
@@ -100,6 +101,7 @@ export function AdminProduction() {
 
   const fetchAll = async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [q, sch, act, s] = await Promise.all([
         getProductionQueue(),
@@ -113,6 +115,7 @@ export function AdminProduction() {
       setStats(s);
     } catch (err) {
       console.error('Failed to load production data', err);
+      setLoadError('Production data could not be loaded. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -168,6 +171,16 @@ export function AdminProduction() {
       const name = (o.customer?.name || '').toLowerCase();
       const email = (o.customer?.email || '').toLowerCase();
       return ref.includes(term) || name.includes(term) || email.includes(term);
+    }).sort((a, b) => {
+      // Orders with the nearest requested delivery date rise to the top;
+      // newer orders break ties so fresh requests are easy to spot.
+      const aDue = a.requestedDeliveryDate ? new Date(a.requestedDeliveryDate).getTime() : Number.POSITIVE_INFINITY;
+      const bDue = b.requestedDeliveryDate ? new Date(b.requestedDeliveryDate).getTime() : Number.POSITIVE_INFINITY;
+      if (aDue !== bDue) return aDue - bDue;
+      const priority = { urgent: 0, high: 1, medium: 2, low: 3 } as Record<string, number>;
+      const p = (priority[a.productionPriority] ?? 2) - (priority[b.productionPriority] ?? 2);
+      if (p !== 0) return p;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
     });
   }, [queue, search, priorityFilter]);
 
@@ -281,6 +294,12 @@ export function AdminProduction() {
       </div>
 
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8 -mt-2 relative z-10">
+        {loadError && (
+          <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+            <span>{loadError}</span>
+            <button onClick={fetchAll} className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold hover:bg-rose-100">Try again</button>
+          </div>
+        )}
         {/* KPI tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
           <KpiTile label="In queue" value={stats?.queueCount ?? '—'} icon={ListTodo} tint="from-blue-500 to-indigo-500" blob="bg-blue-100" />

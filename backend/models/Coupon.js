@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 /**
  * Coupon — a discount code that customers can apply at checkout.
  *
- * Design notes:
+ *  gn notes:
  *   - Codes are stored UPPERCASE and matched case-insensitively. Most users
  *     type lowercase or mixed case; normalising at write time avoids subtle
  *     mismatches.

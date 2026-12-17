@@ -102,7 +102,7 @@ function AIGuestCTA() {
 
       <Link
         to="/login"
-        className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-sm font-bold text-white bg-gradient-to-r from-purple-600 via-fuchsia-500 to-orange-500 hover:opacity-95 shadow-lg shadow-purple-500/20 transition"
+        className="ai-guest-signin w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-2xl text-sm font-bold text-white transition"
       >
         <LogIn className="w-4 h-4" />
         Sign in to unlock AI

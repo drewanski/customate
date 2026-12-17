@@ -176,14 +176,10 @@ function shortRef(o: OrderLite) {
   return String(o.id || o._id || '').slice(-6).toUpperCase();
 }
 
-function sortByUrgencyThenAge(a: OrderLite, b: OrderLite) {
-  const aRush = (a.rushFeeAmount || 0) > 0 || (a.urgencyTier && a.urgencyTier !== 'standard');
-  const bRush = (b.rushFeeAmount || 0) > 0 || (b.urgencyTier && b.urgencyTier !== 'standard');
-  if (aRush && !bRush) return -1;
-  if (!aRush && bRush) return 1;
+function sortNewestFirst(a: OrderLite, b: OrderLite) {
   const aT = new Date(a.createdAt || 0).getTime();
   const bT = new Date(b.createdAt || 0).getTime();
-  return aT - bT;
+  return bT - aT;
 }
 
 function OrderRow({ o }: { o: OrderLite }) {
@@ -217,11 +213,11 @@ function OrderRow({ o }: { o: OrderLite }) {
 
 export function AdminActionInbox({ orders }: { orders: OrderLite[] }) {
   const stepData = useMemo(
-    () => STEPS.map((s) => ({ ...s, items: orders.filter(s.match).sort(sortByUrgencyThenAge) })),
+    () => STEPS.map((s) => ({ ...s, items: orders.filter(s.match).sort(sortNewestFirst) })),
     [orders],
   );
   const blockers = useMemo(
-    () => orders.filter(BLOCKERS_BUCKET.match).sort(sortByUrgencyThenAge),
+    () => orders.filter(BLOCKERS_BUCKET.match).sort(sortNewestFirst),
     [orders],
   );
 
@@ -257,7 +253,7 @@ export function AdminActionInbox({ orders }: { orders: OrderLite[] }) {
               <p className="text-xs text-slate-600">
                 {totalAction === 0
                   ? 'No active orders right now'
-                  : `${totalAction} order${totalAction === 1 ? '' : 's'} need your attention — work each step in order`}
+                  : `${totalAction} order${totalAction === 1 ? '' : 's'} need attention · newest requests shown first`}
               </p>
             </div>
           </div>
@@ -272,8 +268,8 @@ export function AdminActionInbox({ orders }: { orders: OrderLite[] }) {
         {/* Steps — every step ALWAYS visible (de-emphasized when empty) so
             the admin can see the whole pipeline. Active steps light up. */}
         <div className="divide-y divide-slate-100">
-          {stepData.map(({ id, step, label, description, icon: Icon, tint, pill, items }) => {
-            const isEmpty = items.length === 0;
+          {stepData.filter((stepItem) => stepItem.items.length > 0).map(({ id, step, label, description, icon: Icon, tint, pill, items }) => {
+            const isEmpty = false;
             return (
               <div key={id} className={isEmpty ? 'opacity-50' : ''}>
                 <div className="px-4 py-3 flex items-center gap-3 bg-slate-50/40">
@@ -294,18 +290,18 @@ export function AdminActionInbox({ orders }: { orders: OrderLite[] }) {
                     {items.length}
                   </span>
                 </div>
-                {/* Order rows for this step (max 4 shown inline) */}
+                {/* Show only the three newest orders at each step. */}
                 {!isEmpty && (
                   <div className="bg-white">
-                    {items.slice(0, 4).map((o) => (
+                    {items.slice(0, 3).map((o) => (
                       <OrderRow key={o.id || o._id} o={o} />
                     ))}
-                    {items.length > 4 && (
+                    {items.length > 3 && (
                       <Link
                         to="/admin/orders"
                         className="block px-5 py-2 text-center text-[10px] font-bold text-blue-700 hover:bg-blue-50/60 transition-colors"
                       >
-                        + {items.length - 4} more in this step — view all
+                        View all {items.length} orders in this step
                       </Link>
                     )}
                   </div>
@@ -334,15 +330,15 @@ export function AdminActionInbox({ orders }: { orders: OrderLite[] }) {
             </span>
           </div>
           <div>
-            {blockers.slice(0, 4).map((o) => (
+            {blockers.slice(0, 3).map((o) => (
               <OrderRow key={o.id || o._id} o={o} />
             ))}
-            {blockers.length > 4 && (
+            {blockers.length > 3 && (
               <Link
                 to="/admin/orders"
                 className="block px-5 py-2 text-center text-[10px] font-bold text-rose-700 hover:bg-rose-50/60 transition-colors"
               >
-                + {blockers.length - 4} more blocked — view all
+                View all {blockers.length} blocked orders
               </Link>
             )}
           </div>

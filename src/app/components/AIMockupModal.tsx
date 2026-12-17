@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Sparkles, Loader2, Download, Share2, RefreshCw, ImageOff } from 'lucide-react';
+import { X, Sparkles, Loader2, Download, Share2, RefreshCw, ImageOff, User } from 'lucide-react';
 import { aiGenerateMockup, aiListMockupScenes } from '../api';
 
 /**
@@ -8,15 +8,19 @@ import { aiGenerateMockup, aiListMockupScenes } from '../api';
  * Flow:
  *   1. Studio captures a snapshot of the 3D canvas (the design with the
  *      customer's decals applied) and passes it as `designImage`.
- *   2. User picks a scene (default / studio / outdoor / etc).
+ *   2. User picks a scene, model body size, gender, skin tone, and/or a
+ *      free-text description.
  *   3. Modal POSTs to /api/ai-design/mockup → Gemini regenerates the scene
  *      around the product, preserving the customer's design.
  *   4. Result is a photo-realistic lifestyle image they can download, share,
- *      or regenerate with a different scene.
+ *      or regenerate with different settings.
  *
- * Why a modal: this is a "moment" — a deliberate reveal. Letting it sit
- * inline in the sidebar wouldn't get the same emotional payoff. The modal
- * is also a natural place for download/share affordances.
+ * The body-size / gender / skin-tone pickers surface only for wearable
+ * products — the backend returns `isWearable` on `/mockup/scenes` so we
+ * don't duplicate the product-type → wearable mapping on both sides.
+ *
+ * We persist last-used selections in localStorage so returning users don't
+ * reset from zero on every open.
  */
 
 interface Props {
@@ -29,24 +33,49 @@ interface Props {
   productName?: string;
 }
 
+interface SizeMeta { key: string; label: string; hint: string }
+interface GenderMeta { key: string; label: string }
+interface SkinMeta { key: string; label: string; swatch: string }
+
+const PREF_KEY = 'customate.lifestylePreview.prefs.v2';
+
+function loadPrefs(): { bodySize: string; gender: string; skinTone: string; scene: string } {
+  try {
+    const raw = localStorage.getItem(PREF_KEY);
+    if (!raw) return { bodySize: '', gender: 'any', skinTone: 'any', scene: 'default' };
+    const parsed = JSON.parse(raw);
+    return {
+      bodySize: String(parsed.bodySize || ''),
+      gender: String(parsed.gender || 'any'),
+      skinTone: String(parsed.skinTone || 'any'),
+      scene: String(parsed.scene || 'default'),
+    };
+  } catch {
+    return { bodySize: '', gender: 'any', skinTone: 'any', scene: 'default' };
+  }
+}
+
+function savePrefs(p: { bodySize: string; gender: string; skinTone: string; scene: string }) {
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(p)); } catch { /* quota / disabled */ }
+}
+
 export function AIMockupModal({ open, onClose, designImage, productType, productName }: Props) {
+  const initialPrefs = loadPrefs();
   const [scenes, setScenes] = useState<string[]>(['default']);
-  const [scene, setScene] = useState('default');
-  // Wearable-specific state. `isWearable` comes from the backend so we don't
-  // duplicate the product-type → wearable mapping on both sides.
+  const [scene, setScene] = useState(initialPrefs.scene);
   const [isWearable, setIsWearable] = useState(false);
-  const [bodySizes, setBodySizes] = useState<string[]>([]);
-  const [bodySize, setBodySize] = useState<string>(''); // empty = let Gemini choose
-  // Free-text scene description ("middle-aged man with a beard sitting on a
-  // park bench"). Capped on the backend to 300 chars but we soft-cap in the UI.
+  const [bodySizeMeta, setBodySizeMeta] = useState<SizeMeta[]>([]);
+  const [genderMeta, setGenderMeta] = useState<GenderMeta[]>([]);
+  const [skinToneMeta, setSkinToneMeta] = useState<SkinMeta[]>([]);
+  const [bodySize, setBodySize] = useState(initialPrefs.bodySize);
+  const [gender, setGender] = useState(initialPrefs.gender);
+  const [skinTone, setSkinTone] = useState(initialPrefs.skinTone);
   const [customDescription, setCustomDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [resultUrl, setResultUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Load scene options + wearable status once we know the product type.
-  // Returns { scenes, isWearable, bodySizes } so we can render the right
-  // controls without a separate round trip.
   useEffect(() => {
     if (!open || !productType) return;
     aiListMockupScenes(productType)
@@ -54,25 +83,28 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
         const list = Array.isArray(r.scenes) && r.scenes.length ? r.scenes : ['default'];
         setScenes(list);
         setIsWearable(!!r.isWearable);
-        setBodySizes(Array.isArray(r.bodySizes) ? r.bodySizes : []);
+        setBodySizeMeta(Array.isArray(r.bodySizeMeta) ? r.bodySizeMeta : []);
+        setGenderMeta(Array.isArray(r.genderMeta) ? r.genderMeta : []);
+        setSkinToneMeta(Array.isArray(r.skinToneMeta) ? r.skinToneMeta : []);
         if (!list.includes(scene)) setScene(list[0]);
       })
       .catch(() => {
         setScenes(['default']);
         setIsWearable(false);
-        setBodySizes([]);
+        setBodySizeMeta([]);
+        setGenderMeta([]);
+        setSkinToneMeta([]);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, productType]);
 
-  // Reset state every time the modal opens — stale result from a prior
-  // session shouldn't leak into the new one.
+  // Clear the stale result + error every time the modal opens; keep the
+  // user's saved model preferences so they don't have to reselect.
   useEffect(() => {
     if (open) {
       setResultUrl(null);
       setError(null);
       setLoading(false);
-      setBodySize('');
       setCustomDescription('');
     }
   }, [open]);
@@ -84,6 +116,7 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
     }
     setLoading(true);
     setError(null);
+    savePrefs({ bodySize, gender, skinTone, scene });
     try {
       const res: any = await aiGenerateMockup({
         designImage,
@@ -91,6 +124,8 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
         productName,
         scene,
         bodySize: isWearable ? bodySize : '',
+        gender: isWearable ? gender : '',
+        skinTone: isWearable ? skinTone : '',
         customDescription: customDescription.trim(),
       });
       if (res?.fallback) {
@@ -119,7 +154,6 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
   const handleShare = async () => {
     if (!resultUrl) return;
     try {
-      // Try Web Share API first (mobile + modern browsers)
       const blob = await (await fetch(resultUrl)).blob();
       const file = new File([blob], 'customate-mockup.png', { type: 'image/png' });
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
@@ -130,7 +164,6 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
         });
         return;
       }
-      // Fallback: copy data URL to clipboard
       await navigator.clipboard.writeText(resultUrl);
       alert('Mockup URL copied to clipboard.');
     } catch (err) {
@@ -140,17 +173,16 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
 
   if (!open) return null;
 
-  // Scene labels — capitalize the snake-cased key for display
   const sceneLabel = (s: string) =>
     s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[300] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[90vh] overflow-hidden flex flex-col"
+        className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -162,7 +194,7 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
             <div>
               <h2 className="font-black text-slate-900">Lifestyle preview</h2>
               <p className="text-xs text-slate-500">
-                See your design as a real product photo
+                See your design on a real model in a real setting
               </p>
             </div>
           </div>
@@ -175,12 +207,8 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
           </button>
         </div>
 
-        {/* Configuration panel — scene + (wearable-only) body size + custom text.
-            All three feed into the same Gemini prompt; the customer can use one,
-            two, or all three to control the output.
-            Hidden behind a scroll container so the modal stays compact even
-            when all three sections are visible. */}
-        <div className="px-5 py-3 border-b border-slate-100 bg-slate-50/50 space-y-3 max-h-[36vh] overflow-y-auto">
+        {/* Configuration — scene + model (body / gender / skin) + custom */}
+        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50 space-y-4 max-h-[42vh] overflow-y-auto">
           {/* Scene preset row */}
           {scenes.length > 1 && (
             <div>
@@ -206,47 +234,114 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
             </div>
           )}
 
-          {/* Body size row — wearable products only. "Default" leaves the
-              choice up to Gemini (matches old behavior). */}
-          {isWearable && bodySizes.length > 0 && (
-            <div>
-              <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2">
-                Model body size
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() => setBodySize('')}
-                  disabled={loading}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                    bodySize === ''
-                      ? 'bg-fuchsia-600 text-white border-fuchsia-600'
-                      : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
-                  } disabled:opacity-50 disabled:cursor-not-allowed`}
-                  title="Let the AI choose"
-                >
-                  Default
-                </button>
-                {bodySizes.map((b) => (
-                  <button
-                    key={b}
-                    onClick={() => setBodySize(b)}
-                    disabled={loading}
-                    className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all capitalize ${
-                      bodySize === b
-                        ? 'bg-fuchsia-600 text-white border-fuchsia-600'
-                        : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
-                    } disabled:opacity-50 disabled:cursor-not-allowed`}
-                  >
-                    {b}
-                  </button>
-                ))}
+          {/* Model section — wearable products only. Grouped under one header
+              because body / gender / skin together describe one model. */}
+          {isWearable && bodySizeMeta.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <User className="w-3.5 h-3.5 text-fuchsia-600" />
+                <p className="text-[11px] font-black text-slate-700 uppercase tracking-wider">
+                  Model
+                </p>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  — pick who wears your design
+                </span>
               </div>
+
+              {/* Gender */}
+              {genderMeta.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Gender
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {genderMeta.map((g) => (
+                      <button
+                        key={g.key}
+                        onClick={() => setGender(g.key)}
+                        disabled={loading}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                          gender === g.key
+                            ? 'bg-fuchsia-600 text-white border-fuchsia-600'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                      >
+                        {g.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Body size — richer than the old list: shows label + height hint */}
+              <div>
+                <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                  Body type
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-1.5">
+                  <button
+                    onClick={() => setBodySize('')}
+                    disabled={loading}
+                    className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2 transition-all ${
+                      bodySize === ''
+                        ? 'border-fuchsia-600 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                        : 'border-slate-200 bg-white hover:border-slate-400'
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
+                    title="Let the AI pick a body type"
+                  >
+                    <span className="text-xs font-black text-slate-800">Default</span>
+                    <span className="text-[10px] text-slate-500">AI choice</span>
+                  </button>
+                  {bodySizeMeta.map((b) => (
+                    <button
+                      key={b.key}
+                      onClick={() => setBodySize(b.key)}
+                      disabled={loading}
+                      className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2 transition-all ${
+                        bodySize === b.key
+                          ? 'border-fuchsia-600 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                          : 'border-slate-200 bg-white hover:border-slate-400'
+                      } disabled:opacity-50 disabled:cursor-not-allowed`}
+                    >
+                      <span className="text-xs font-black text-slate-800">{b.label}</span>
+                      <span className="text-[10px] text-slate-500">{b.hint}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Skin tone */}
+              {skinToneMeta.length > 0 && (
+                <div>
+                  <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                    Skin tone
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {skinToneMeta.map((s) => (
+                      <button
+                        key={s.key}
+                        onClick={() => setSkinTone(s.key)}
+                        disabled={loading}
+                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                          skinTone === s.key
+                            ? 'border-fuchsia-600 bg-fuchsia-50 ring-2 ring-fuchsia-200'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-slate-400'
+                        } disabled:opacity-50 disabled:cursor-not-allowed`}
+                      >
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-slate-300"
+                          style={{ backgroundColor: s.swatch }}
+                        />
+                        <span>{s.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* Free-text custom description — works for any product. Lets the
-              customer add specifics ("middle-aged man with a beard", "woman
-              walking on a beach at sunset"). Capped at 300 chars on the server. */}
+          {/* Free-text custom description */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">
@@ -263,21 +358,20 @@ export function AIMockupModal({ open, onClose, designImage, productType, product
               disabled={loading}
               placeholder={
                 isWearable
-                  ? 'e.g. middle-aged man with a beard, smiling, walking through a park'
-                  : 'e.g. on a rustic wooden table next to an open book and a vase of wildflowers'
+                  ? 'e.g. walking through a park at sunset, looking off to the side'
+                  : 'e.g. on a rustic wooden table next to an open book and wildflowers'
               }
               rows={2}
               className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-fuchsia-500/30 focus:border-fuchsia-400 disabled:bg-slate-100 resize-none"
             />
             <p className="text-[10px] text-slate-400 mt-1">
-              Add specifics about the model, setting, mood, or pose.
+              Fine-tune the pose, expression, setting, or mood.
             </p>
           </div>
         </div>
 
         {/* Body — result area */}
         <div className="flex-1 overflow-y-auto p-5">
-          {/* Before / After (or placeholder before first gen) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">

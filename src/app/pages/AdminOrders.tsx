@@ -157,7 +157,7 @@ export function AdminOrders() {
       if (paymentFilter !== 'all' && o.paymentStatus !== paymentFilter) return false;
       if (showBulkOnly && !o.isBulk) return false;
       return true;
-    });
+    }).sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
   }, [orders, paymentFilter, showBulkOnly]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / itemsPerPage));
@@ -217,26 +217,16 @@ export function AdminOrders() {
 
   return (
     <PrintablePage title="CustoMate — Orders Report" subtitle="All orders, statuses, payment, and totals">
-    <div className="min-h-screen bg-slate-50">
+    <div className="admin-page min-h-screen bg-slate-50">
       {/* Hero header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white no-print">
-        <div className="absolute -top-32 -left-24 w-80 h-80 rounded-full bg-blue-400/30 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-32 -right-24 w-80 h-80 rounded-full bg-purple-400/40 blur-3xl pointer-events-none" />
-        <div
-          className="absolute inset-0 opacity-[0.06] pointer-events-none"
-          style={{
-            backgroundImage:
-              'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)',
-            backgroundSize: '32px 32px',
-          }}
-        />
-        <div className="relative max-w-7xl mx-auto px-6 lg:px-8 py-8 md:py-10 flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+      <div className="bg-white border-b border-slate-200 no-print">
+        <div className="max-w-7xl mx-auto px-6 lg:px-8 py-7 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-[10px] font-bold uppercase tracking-widest mb-3">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-blue-800 text-[10px] font-bold uppercase tracking-widest mb-3">
               <Sparkles className="w-3 h-3" /> Orders
             </div>
-            <h1 className="text-3xl md:text-4xl font-black tracking-tight">Order Management</h1>
-            <p className="text-sm md:text-base text-white/85 mt-1 max-w-2xl">
+            <h1 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900">Order Management</h1>
+            <p className="text-sm md:text-base text-slate-600 mt-1 max-w-2xl">
               Review, approve, refund and ship every order with full audit history.
             </p>
           </div>
@@ -244,7 +234,7 @@ export function AdminOrders() {
             <button
               onClick={handleExport}
               disabled={exporting}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-bold text-white bg-white/15 backdrop-blur-sm border border-white/20 hover:bg-white/20 transition disabled:opacity-50"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition disabled:opacity-50"
             >
               <Download className="w-4 h-4" />
               {exporting ? 'Exporting…' : 'Export CSV'}
@@ -278,14 +268,14 @@ export function AdminOrders() {
                   filename: 'bryle-closet-orders',
                 });
               }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-bold text-white bg-white/15 backdrop-blur-sm border border-white/20 hover:bg-white/20 transition"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-bold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 transition"
             >
               <Download className="w-4 h-4" />
               Export PDF
             </button>
             <button
               onClick={fetchAll}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-bold text-blue-600 bg-white hover:bg-slate-50 shadow-xl shadow-black/10 transition-all hover:-translate-y-0.5"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 transition"
             >
               Refresh
             </button>
@@ -293,7 +283,7 @@ export function AdminOrders() {
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-8 -mt-2 relative z-10">
+      <div className="max-w-7xl mx-auto px-6 lg:px-8 py-6">
         {/* KPI tiles */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-6">
           <KpiTile label="Today's orders" value={stats?.todayCount ?? '—'} icon={ShoppingCart} tint="from-blue-500 to-indigo-500" blob="bg-blue-100" />

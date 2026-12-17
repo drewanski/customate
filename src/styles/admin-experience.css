@@ -1,0 +1,107 @@
+/* Admin pages use a quieter, consistent visual system so operational data
+   stays easy to scan. Scope is limited to the authenticated admin shell. */
+.admin-experience {
+  color: #1e293b;
+  background: #f5f6f8;
+}
+
+.admin-sidebar {
+  background: #fff !important;
+  color: #334155 !important;
+  border-right: 1px solid #e2e8f0;
+  box-shadow: 2px 0 12px rgb(15 23 42 / 4%);
+}
+
+.admin-sidebar > div,
+.admin-sidebar nav,
+.admin-sidebar section {
+  border-color: #e2e8f0;
+}
+
+.admin-sidebar a,
+.admin-sidebar button {
+  color: #475569;
+}
+
+.admin-sidebar a:hover,
+.admin-sidebar button:hover {
+  color: #0f172a;
+  background-color: #f1f5f9;
+}
+
+.admin-sidebar a[aria-current='page'],
+.admin-sidebar a[href='/admin'] {
+  text-decoration: none;
+}
+
+.admin-sidebar .text-white,
+.admin-sidebar .text-slate-100,
+.admin-sidebar .text-slate-300,
+.admin-sidebar .text-slate-400 {
+  color: #475569 !important;
+}
+
+.admin-sidebar .bg-slate-950,
+.admin-sidebar .bg-white\/5,
+.admin-sidebar .bg-white\/10 {
+  background-color: #f1f5f9 !important;
+}
+
+.admin-sidebar .border-white\/10 {
+  border-color: #e2e8f0 !important;
+}
+
+.admin-sidebar [class*='bg-gradient'] {
+  background-image: none !important;
+  background-color: #dbeafe !important;
+  color: #1d4ed8 !important;
+  box-shadow: none !important;
+}
+
+.admin-sidebar .bg-rose-500,
+.admin-sidebar .bg-red-500 {
+  background-color: #e11d48 !important;
+  color: #fff !important;
+}
+
+.admin-sidebar .text-rose-300,
+.admin-sidebar .group-hover\:text-rose-300:hover {
+  color: #be123c !important;
+}
+
+.admin-main {
+  background: #f5f6f8;
+}
+
+.admin-page {
+  color: #1e293b;
+}
+
+.admin-main [class*='bg-gradient'] {
+  background-image: none !important;
+  background-color: #e2e8f0 !important;
+  box-shadow: none !important;
+}
+
+.admin-main [class*='bg-gradient'] .text-white,
+.admin-main [class*='bg-gradient'].text-white {
+  color: #1e293b !important;
+}
+
+.admin-page button,
+.admin-page a {
+  transition-duration: 150ms;
+}
+
+.admin-page input,
+.admin-page select,
+.admin-page textarea {
+  color: #0f172a;
+}
+
+@media (max-width: 767px) {
+  .admin-page h1 {
+    font-size: 1.65rem;
+    line-height: 1.2;
+  }
+}

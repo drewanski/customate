@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { Printer, ChevronLeft, Image as ImageIcon, Sparkles } from 'lucide-react';
 import { apiRequest } from '../api';
 import { formatPeso } from '../utils/format';
+import { DesignAssetDownloads } from '../components/production/DesignAssetDownloads';
 
 /**
  * AdminDesignPrint — production-floor design sheet.
@@ -43,7 +44,7 @@ export function AdminDesignPrint() {
   }
 
   const customItems = (order.items || []).filter(
-    (it: any) => it.customization?.isCustomized || it.customization?.previewImage,
+    (it: any) => it.customization?.isCustomized || it.customization?.previewImage || it.customization?.designConfig?.designElements?.length,
   );
 
   return (
@@ -123,6 +124,7 @@ export function AdminDesignPrint() {
           customItems.map((it: any, idx: number) => {
             const c = it.customization || {};
             const dc = c.designConfig || {};
+            const settings = dc.settings || {};
             return (
               <div
                 key={idx}
@@ -162,7 +164,12 @@ export function AdminDesignPrint() {
                       {[
                         ['Size', c.size],
                         ['Product color', dc.baseColor || c.color],
+                        ['Fabric', settings.fabricLabel || c.fabricLabel || c.fabric || settings.fabric],
+                        ['Fabric material', settings.fabricMaterial],
+                        ['Garment style', settings.shirtTypeLabel || c.shirtType || settings.shirtType],
                         ['Print placement', c.placement],
+                        ['Print size', settings.printSize],
+                        ['Template', settings.template],
                         ['Text', c.text],
                         ['Font', c.font],
                         ['Text color', c.color],
@@ -212,6 +219,7 @@ export function AdminDesignPrint() {
                     </p>
                   </div>
                 </div>
+                <DesignAssetDownloads item={it} orderRef={String(order.id).slice(-6).toUpperCase()} itemIndex={idx} />
               </div>
             );
           })

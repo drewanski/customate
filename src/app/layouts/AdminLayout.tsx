@@ -82,7 +82,7 @@ export function AdminLayout() {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="admin-experience min-h-screen bg-slate-50">
       {/* Mobile top bar */}
       <div className="md:hidden fixed top-0 left-0 right-0 h-14 bg-white border-b border-slate-200 z-40 flex items-center justify-between px-4">
         <button
@@ -114,7 +114,7 @@ export function AdminLayout() {
 
       {/* SIDEBAR */}
       <aside
-        className={`fixed top-0 left-0 h-screen z-50 flex flex-col transition-all duration-300 bg-slate-950 text-slate-100 ${
+        className={`admin-sidebar fixed top-0 left-0 h-screen z-50 flex flex-col transition-all duration-300 bg-slate-950 text-slate-100 ${
           // Desktop width control
           collapsed ? 'md:w-20' : 'md:w-64'
         } ${
@@ -122,10 +122,6 @@ export function AdminLayout() {
           mobileOpen ? 'translate-x-0 w-72' : '-translate-x-full md:translate-x-0 w-72'
         }`}
       >
-        {/* Decorative gradient glow at top */}
-        <div className="absolute -top-32 -left-32 w-80 h-80 rounded-full bg-blue-600/20 blur-3xl pointer-events-none" />
-        <div className="absolute top-1/3 -right-24 w-64 h-64 rounded-full bg-purple-600/15 blur-3xl pointer-events-none" />
-
         {/* TOP / LOGO AREA */}
         <div className="relative p-4 border-b border-white/10 flex items-center justify-between min-h-[72px]">
           <Link to="/admin" className="flex items-center gap-3 cursor-pointer group">
@@ -257,7 +253,7 @@ export function AdminLayout() {
 
       {/* MAIN CONTENT */}
       <main
-        className={`min-h-screen transition-all duration-300 pt-14 md:pt-0 ${
+        className={`admin-main min-h-screen transition-all duration-300 pt-14 md:pt-0 ${
           collapsed ? 'md:ml-20' : 'md:ml-64'
         }`}
       >

@@ -42,7 +42,29 @@ const META: Record<
   },
 };
 
-export function DesignQualityPanel({ issues }: { issues: Issue[] }) {
+export function DesignQualityPanel({ issues, hasDesign = true, checking = false }: { issues: Issue[]; hasDesign?: boolean; checking?: boolean }) {
+  if (!hasDesign) {
+    return (
+      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center gap-2">
+        <Info className="w-4 h-4 text-slate-500 flex-shrink-0" />
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-slate-800">No artwork to check yet</p>
+          <p className="text-[11px] text-slate-600">Add text or an image and we’ll check print quality here.</p>
+        </div>
+      </div>
+    );
+  }
+  if (checking) {
+    return (
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center gap-2" role="status" aria-live="polite">
+        <span className="w-4 h-4 rounded-full border-2 border-blue-600 border-t-transparent animate-spin flex-shrink-0" />
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-blue-900">Checking artwork</p>
+          <p className="text-[11px] text-blue-800">We’ll enable ordering when the image check is complete.</p>
+        </div>
+      </div>
+    );
+  }
   if (issues.length === 0) {
     return (
       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-center gap-2">
@@ -50,7 +72,7 @@ export function DesignQualityPanel({ issues }: { issues: Issue[] }) {
         <div className="min-w-0">
           <p className="text-xs font-bold text-emerald-800">Print-ready</p>
           <p className="text-[11px] text-emerald-700">
-            Your design passes all quality checks.
+            The design layers currently pass our available checks.
           </p>
         </div>
       </div>

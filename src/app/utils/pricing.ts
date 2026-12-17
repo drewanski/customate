@@ -23,6 +23,10 @@
  *   Print size add-on
  *     Logo only = ₱65, A4 = ₱85, A3 = ₱130, A2 = ₱150
  *
+ *   Design layers
+ *     First visible non-empty text/artwork layer = ₱65 per item;
+ *     each additional visible layer = ₱35 per item.
+ *
  *   Bulk discount  = −₱10 per item when quantity of a line ≥ 30
  *   Rush fee       = +₱20 per item across the order (admin can waive/override)
  *
@@ -73,6 +77,8 @@ export const PRINT_SIZE_FEE: Record<PrintSize, number> = {
 export const BULK_DISCOUNT_PER_ITEM = 10;
 export const BULK_DISCOUNT_THRESHOLD = 30;
 export const RUSH_FEE_PER_ITEM = 20;
+export const FIRST_DESIGN_LAYER_FEE = 65;
+export const ADDITIONAL_DESIGN_LAYER_FEE = 35;
 
 // Compatibility — what printing methods are available for each (category, fabric).
 export function availablePrintingMethods(
@@ -147,6 +153,7 @@ export interface ItemCustomization {
   shirtTypePriceModifier?: number;
   /** Server-provided base for products outside the standard rate-card groups. */
   basePrice?: number;
+  designConfig?: { designElements?: Array<{ type?: string; content?: string; hidden?: boolean }> };
 }
 
 export interface ItemLike {
@@ -154,6 +161,40 @@ export interface ItemLike {
   name?: string;
   quantity?: number;
   customization?: ItemCustomization;
+}
+
+export interface DesignLayerPricing {
+  totalCount: number;
+  textCount: number;
+  imageCount: number;
+  otherCount: number;
+  firstLayerFee: number;
+  additionalLayersFee: number;
+  totalFee: number;
+}
+
+/** Price visible, non-empty design layers using the agreed per-item rates. */
+export function getDesignLayerPricing(customization: ItemCustomization = {}): DesignLayerPricing {
+  const elements = customization.designConfig?.designElements;
+  let billable: Array<{ type?: string; content?: string }> = [];
+  if (Array.isArray(elements) && elements.length > 0) {
+    billable = elements.filter((element) =>
+      element && !element.hidden && ['text', 'image', 'icon'].includes(String(element.type || '')) &&
+      typeof element.content === 'string' && element.content.trim().length > 0,
+    );
+  } else {
+    // Preserve a useful quote estimate for older cart items that predate layers.
+    if (typeof customization.text === 'string' && customization.text.trim()) billable.push({ type: 'text', content: customization.text });
+    if (typeof customization.image === 'string' && customization.image.trim()) billable.push({ type: 'image', content: customization.image });
+  }
+
+  const textCount = billable.filter((element) => element.type === 'text').length;
+  const imageCount = billable.filter((element) => element.type === 'image' || element.type === 'icon').length;
+  const otherCount = Math.max(0, billable.length - textCount - imageCount);
+  const totalCount = billable.length;
+  const firstLayerFee = totalCount > 0 ? FIRST_DESIGN_LAYER_FEE : 0;
+  const additionalLayersFee = Math.max(0, totalCount - 1) * ADDITIONAL_DESIGN_LAYER_FEE;
+  return { totalCount, textCount, imageCount, otherCount, firstLayerFee, additionalLayersFee, totalFee: firstLayerFee + additionalLayersFee };
 }
 
 // ── Base unit price ─────────────────────────────────────────────────
@@ -230,6 +271,8 @@ export interface UnitEstimate {
   printSizeFee: number;
   printingMethod: PrintingMethod;
   printingMethodLabel: string;
+  designLayerPricing: DesignLayerPricing;
+  designFee: number;
   unit: number;
 }
 
@@ -250,6 +293,7 @@ export function estimateUnitPrice(item: ItemLike): UnitEstimate {
   const variantSurcharges =
     (Number(c.fabricPriceModifier) || 0) +
     (Number(c.shirtTypePriceModifier) || 0);
+  const designLayerPricing = getDesignLayerPricing(c);
 
   return {
     category: cat,
@@ -261,7 +305,9 @@ export function estimateUnitPrice(item: ItemLike): UnitEstimate {
     printSizeFee,
     printingMethod: method,
     printingMethodLabel: PRETTY_METHOD[method],
-    unit: base + printSizeFee + variantSurcharges,
+    designLayerPricing,
+    designFee: designLayerPricing.totalFee,
+    unit: base + printSizeFee + variantSurcharges + designLayerPricing.totalFee,
   };
 }
 
@@ -359,6 +405,21 @@ export function quotationLinesFromEstimate(est: OrderEstimate): QuoteLine[] {
         label: `${l.unit.printSizeLabel} print · × ${l.quantity}`,
         amount: l.unit.printSizeFee * l.quantity,
       });
+    }
+    if (l.unit.designFee > 0) {
+      const { totalCount, textCount, imageCount, otherCount, firstLayerFee, additionalLayersFee } = l.unit.designLayerPricing;
+      const layerTypes = [textCount ? `${textCount} text` : '', imageCount ? `${imageCount} artwork` : '', otherCount ? `${otherCount} other` : ''].filter(Boolean).join(', ');
+      const rate = additionalLayersFee > 0
+        ? `₱${firstLayerFee} first + ${totalCount - 1} × ₱${ADDITIONAL_DESIGN_LAYER_FEE} additional`
+        : `₱${firstLayerFee} first layer`;
+      lines.push({
+        label: `Design fee · ${totalCount} layer${totalCount === 1 ? '' : 's'} (${layerTypes}; ${rate}) × ${l.quantity}`,
+        amount: l.unit.designFee * l.quantity,
+      });
+    }
+    const variantSurcharge = Math.max(0, l.unit.unit - l.unit.base - l.unit.printSizeFee - l.unit.designFee);
+    if (variantSurcharge > 0) {
+      lines.push({ label: `Fabric / product variant surcharge · × ${l.quantity}`, amount: variantSurcharge * l.quantity });
     }
     if (l.bulkDiscount > 0) {
       lines.push({

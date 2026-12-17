@@ -1,0 +1,171 @@
+/* Keep labels and icons legible when a button uses a dark surface. This sits
+   after the page theme overrides so those rules cannot turn the label dark. */
+:is(button, a, [role='button']):is(
+  [class~='bg-black'],
+  [class~='bg-primary'],
+  [class~='bg-slate-950'],
+  [class~='bg-slate-900'],
+  [class~='bg-slate-800'],
+  [class~='bg-gray-950'],
+  [class~='bg-gray-900'],
+  [class~='bg-gray-800'],
+  [class~='bg-neutral-950'],
+  [class~='bg-neutral-900'],
+  [class~='bg-neutral-800'],
+  [class~='bg-zinc-950'],
+  [class~='bg-zinc-900'],
+  [class~='bg-zinc-800'],
+  [class~='bg-stone-950'],
+  [class~='bg-stone-900'],
+  [class~='bg-stone-800'],
+  [class*='bg-[#24231f]'],
+  [class*='bg-[#030213]'],
+  [class*='bg-[#0f172a]'],
+  [class*='bg-[#111827]'],
+  [style*='background-color: #0f172a'],
+  [style*='background-color: #111827'],
+  [style*='background-color: #24231f'],
+  [style*='background-color: rgb(15, 23, 42)'],
+  [style*='background-color: rgb(17, 24, 39)'],
+  [style*='background-color: rgb(36, 35, 31)']
+),
+:is(button, a, [role='button']):is(
+  [class~='bg-black'],
+  [class~='bg-primary'],
+  [class~='bg-slate-950'],
+  [class~='bg-slate-900'],
+  [class~='bg-slate-800'],
+  [class~='bg-gray-950'],
+  [class~='bg-gray-900'],
+  [class~='bg-gray-800'],
+  [class~='bg-neutral-950'],
+  [class~='bg-neutral-900'],
+  [class~='bg-neutral-800'],
+  [class~='bg-zinc-950'],
+  [class~='bg-zinc-900'],
+  [class~='bg-zinc-800'],
+  [class~='bg-stone-950'],
+  [class~='bg-stone-900'],
+  [class~='bg-stone-800'],
+  [class*='bg-[#24231f]'],
+  [class*='bg-[#030213]'],
+  [class*='bg-[#0f172a]'],
+  [class*='bg-[#111827]'],
+  [style*='background-color: #0f172a'],
+  [style*='background-color: #111827'],
+  [style*='background-color: #24231f'],
+  [style*='background-color: rgb(15, 23, 42)'],
+  [style*='background-color: rgb(17, 24, 39)'],
+  [style*='background-color: rgb(36, 35, 31)']
+):is(:hover, :focus-visible, :active, :disabled),
+:is(button, a, [role='button']):is(
+  [class~='bg-black'],
+  [class~='bg-primary'],
+  [class~='bg-slate-950'],
+  [class~='bg-slate-900'],
+  [class~='bg-slate-800'],
+  [class~='bg-gray-950'],
+  [class~='bg-gray-900'],
+  [class~='bg-gray-800'],
+  [class~='bg-neutral-950'],
+  [class~='bg-neutral-900'],
+  [class~='bg-neutral-800'],
+  [class~='bg-zinc-950'],
+  [class~='bg-zinc-900'],
+  [class~='bg-zinc-800'],
+  [class~='bg-stone-950'],
+  [class~='bg-stone-900'],
+  [class~='bg-stone-800'],
+  [class*='bg-[#24231f]'],
+  [class*='bg-[#030213]'],
+  [class*='bg-[#0f172a]'],
+  [class*='bg-[#111827]'],
+  [style*='background-color: #0f172a'],
+  [style*='background-color: #111827'],
+  [style*='background-color: #24231f'],
+  [style*='background-color: rgb(15, 23, 42)'],
+  [style*='background-color: rgb(17, 24, 39)'],
+  [style*='background-color: rgb(36, 35, 31)']
+) * {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+/* The guest AI sign-in link sits inside the studio, whose legacy gradient
+   overrides otherwise darken its label. Keep this CTA flat and readable. */
+.customization-studio .ai-guest-signin {
+  background-color: #24231f !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  box-shadow: 0 2px 5px rgb(36 35 31 / 12%);
+}
+.customization-studio .ai-guest-signin:hover {
+  background-color: #52704f !important;
+}
+.customization-studio .ai-guest-signin * {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+/* These brand and status fills are also dark enough to use white foregrounds.
+   The customer theme maps several of its blue/purple fills to the dark brand
+   color, so keep the labels white after those theme overrides as well. */
+:is(button, a, [role='button']):is(
+  [class~='bg-blue-600'],
+  [class~='bg-blue-700'],
+  [class~='bg-emerald-600'],
+  [class~='bg-fuchsia-600'],
+  [class~='bg-green-600'],
+  [class~='bg-purple-600'],
+  [class~='bg-red-600'],
+  [class~='bg-rose-600'],
+  [class~='bg-sky-600'],
+  [class~='bg-slate-700']
+),
+.customer-experience :is(button, a, [role='button'])[class*='bg-gradient-to-'] {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+:is(button, a, [role='button']):is(
+  [class~='bg-blue-600'],
+  [class~='bg-blue-700'],
+  [class~='bg-emerald-600'],
+  [class~='bg-fuchsia-600'],
+  [class~='bg-green-600'],
+  [class~='bg-purple-600'],
+  [class~='bg-red-600'],
+  [class~='bg-rose-600'],
+  [class~='bg-sky-600'],
+  [class~='bg-slate-700']
+) *,
+.customer-experience :is(button, a, [role='button'])[class*='bg-gradient-to-'] * {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+:is(button, a, [role='button']):is(
+  [class~='bg-black'],
+  [class~='bg-slate-950'],
+  [class~='bg-slate-900'],
+  [class~='bg-slate-800'],
+  [class~='bg-gray-950'],
+  [class~='bg-gray-900'],
+  [class~='bg-gray-800'],
+  [class~='bg-neutral-950'],
+  [class~='bg-neutral-900'],
+  [class~='bg-neutral-800'],
+  [class~='bg-zinc-950'],
+  [class~='bg-zinc-900'],
+  [class~='bg-zinc-800'],
+  [class~='bg-stone-950'],
+  [class~='bg-stone-900'],
+  [class~='bg-stone-800'],
+  [class*='bg-[#24231f]'],
+  [class*='bg-[#0f172a]'],
+  [class*='bg-[#111827]'],
+  [style*='background-color: #24231f'],
+  [style*='background-color: rgb(36, 35, 31)']
+) {
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}

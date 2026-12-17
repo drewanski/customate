@@ -107,7 +107,7 @@ export function ProductDetail() {
   const thumbnails = [image, image, image, image];
 
   return (
-    <div className="bg-gradient-to-b from-slate-50 to-white min-h-screen">
+    <div className="product-detail-page bg-gradient-to-b from-slate-50 to-white min-h-screen">
       <ToastContainer toasts={toasts} removeToast={removeToast} />
 
       <div className="max-w-7xl mx-auto px-6 lg:px-8 py-6 md:py-10">
@@ -123,7 +123,7 @@ export function ProductDetail() {
         <div className="grid lg:grid-cols-5 gap-10 lg:gap-14">
           {/* Image gallery */}
           <div className="lg:col-span-3">
-            <div className="relative aspect-square rounded-3xl overflow-hidden bg-gradient-to-br from-slate-50 to-blue-50/50 shadow-sm border border-slate-100">
+            <div className="product-image-stage relative aspect-square rounded-3xl overflow-hidden shadow-sm border border-slate-100">
               <img
                 src={thumbnails[activeImageIdx]}
                 alt={product.name}
@@ -274,9 +274,11 @@ export function ProductDetail() {
               <div className="flex flex-col sm:flex-row gap-2">
                 <Link
                   to={`/product/${productId}/customize?qty=${quantity}`}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-lg shadow-blue-200 hover:shadow-xl hover:shadow-blue-300 transition-all hover:-translate-y-0.5"
+                  className="product-customize-link flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm text-white shadow-sm transition-all hover:-translate-y-0.5"
+                  style={{ backgroundColor: '#24231f', color: '#fff' }}
+                  aria-label="Design this product"
                 >
-                  Start customizing
+                  <span className="product-customize-label">Design this product</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <button

@@ -28,6 +28,8 @@ export interface Issue {
 export interface PrintSpec {
   /** Real-world print width in inches (chest area, mug wrap, etc). */
   printWidthInches: number;
+  /** Maximum real-world print height in inches. */
+  printHeightInches: number;
   /** Minimum DPI for an acceptable print. 150 = "looks fine"; 300 = sharp. */
   minDpi: number;
   /** Bare-minimum DPI under which we BLOCK the order. */
@@ -44,14 +46,14 @@ export interface PrintSpec {
  * change — this is the ONLY place these constants live.
  */
 export const PRINT_SPECS: Record<string, PrintSpec> = {
-  shirt: { printWidthInches: 10, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'chest area' },
-  jersey: { printWidthInches: 10, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'front panel' },
-  mug: { printWidthInches: 8, minDpi: 200, hardMinDpi: 120, minTextSizePx: 16, printAreaLabel: 'mug wrap' },
-  tumbler: { printWidthInches: 8, minDpi: 200, hardMinDpi: 120, minTextSizePx: 16, printAreaLabel: 'tumbler wrap' },
-  tote: { printWidthInches: 12, minDpi: 150, hardMinDpi: 100, minTextSizePx: 16, printAreaLabel: 'bag face' },
-  mousepad: { printWidthInches: 12, minDpi: 200, hardMinDpi: 150, minTextSizePx: 14, printAreaLabel: 'pad surface' },
-  fan: { printWidthInches: 8, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'fan blade' },
-  default: { printWidthInches: 10, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'print area' },
+  shirt: { printWidthInches: 10, printHeightInches: 12, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'chest area' },
+  jersey: { printWidthInches: 10, printHeightInches: 12, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'front panel' },
+  mug: { printWidthInches: 8, printHeightInches: 3.5, minDpi: 200, hardMinDpi: 120, minTextSizePx: 16, printAreaLabel: 'mug wrap' },
+  tumbler: { printWidthInches: 8, printHeightInches: 8, minDpi: 200, hardMinDpi: 120, minTextSizePx: 16, printAreaLabel: 'tumbler wrap' },
+  tote: { printWidthInches: 12, printHeightInches: 14, minDpi: 150, hardMinDpi: 100, minTextSizePx: 16, printAreaLabel: 'bag face' },
+  mousepad: { printWidthInches: 12, printHeightInches: 10, minDpi: 200, hardMinDpi: 150, minTextSizePx: 14, printAreaLabel: 'pad surface' },
+  fan: { printWidthInches: 8, printHeightInches: 8, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'fan blade' },
+  default: { printWidthInches: 10, printHeightInches: 10, minDpi: 150, hardMinDpi: 100, minTextSizePx: 14, printAreaLabel: 'print area' },
 };
 
 export function getPrintSpec(productType: string): PrintSpec {
@@ -125,6 +127,8 @@ export interface AnalysisInput {
   imageScale?: number;
   /** Scale of the text element (1.0 = default). */
   textScale?: number;
+  /** Shared artwork scale where 1.0 equals the configured max print width. */
+  layerScale?: number;
 }
 
 /**
@@ -136,12 +140,21 @@ export function analyzeDesign(input: AnalysisInput): Issue[] {
   const issues: Issue[] = [];
   const spec = getPrintSpec(input.productType);
 
+  if ((input.layerScale ?? 1) > 1.001) {
+    issues.push({
+      code: 'ARTWORK_EXCEEDS_PRINT_WIDTH',
+      severity: 'error',
+      message: `Artwork is wider than the configured ${spec.printWidthInches}-inch print area.`,
+      hint: 'Reduce the layer width to fit inside the product print area.',
+    });
+  }
+
   // ─── Image DPI check ─────────────────────────────────────────────────────
   if (input.imageSrc && input.imageDims) {
     const scale = input.imageScale || 1;
     // Effective print width on the product = print area × decal scale fraction.
     // A scale of 1 means the decal fills the print area; 0.5 means half-width.
-    const effectiveInches = Math.max(1, spec.printWidthInches * scale);
+    const effectiveInches = Math.max(0.5, spec.printWidthInches * scale);
     const dpi = input.imageDims.width / effectiveInches;
 
     if (dpi < spec.hardMinDpi) {

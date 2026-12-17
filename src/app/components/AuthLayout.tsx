@@ -33,7 +33,7 @@ export function AuthLayout({
   brandSubtext = 'Customize products with text, images, colors and materials — see exactly how it looks before you order.',
 }: AuthLayoutProps) {
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-[#F8FAFC]">
+    <div className="customer-auth min-h-screen flex flex-col md:flex-row bg-[#F8FAFC]">
       {/* ── Brand Panel (left half / top strip on mobile) ── */}
       <div className="relative md:w-1/2 lg:w-[55%] overflow-hidden bg-gradient-to-br from-blue-600 via-indigo-600 to-purple-700 text-white">
         {/* Decorative animated blobs */}
@@ -177,12 +177,13 @@ export function AuthButton({
   return (
     <button
       disabled={disabled || loading}
-      className={`w-full relative px-6 py-3 rounded-xl font-bold text-sm text-white transition-all
-        bg-gradient-to-br from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700
-        shadow-lg shadow-blue-200 hover:shadow-xl hover:shadow-blue-300 hover:-translate-y-0.5
+      className={`w-full min-h-12 relative px-6 py-3 rounded-xl font-bold text-sm text-white transition-all
+        bg-[#24231f] hover:bg-[#52704f]
+        shadow-sm hover:shadow-md hover:-translate-y-0.5
         disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:shadow-none
         ${className}`}
       {...props}
+      style={{ ...props.style, backgroundColor: '#24231f', color: '#fff' }}
     >
       {loading ? (
         <span className="inline-flex items-center justify-center gap-2">
@@ -190,10 +191,10 @@ export function AuthButton({
             <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" />
             <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
           </svg>
-          {loadingText}
+          <span className="auth-submit-label">{loadingText}</span>
         </span>
       ) : (
-        children
+        <span className="auth-submit-label">{children}</span>
       )}
     </button>
   );

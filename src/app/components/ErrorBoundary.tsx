@@ -9,6 +9,9 @@ interface Props {
   onError?: (error: Error, info: React.ErrorInfo) => void;
   // Optional custom fallback. If omitted, a friendly default screen is shown.
   fallback?: (error: Error, reset: () => void) => React.ReactNode;
+  // Enable concise diagnostics for isolated tools such as the 3D studio.
+  // This lets users report the actual failure when production hides dev logs.
+  showErrorDetails?: boolean;
 }
 
 interface State {
@@ -55,8 +58,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
               We hit an unexpected error. Try reloading — if it keeps happening,
               please let us know.
             </p>
-            {import.meta.env.DEV && (
-              <pre className="text-[10px] text-left bg-white/70 rounded-lg p-3 mb-4 overflow-auto max-h-32 font-mono text-rose-700 border border-rose-200">
+            {(import.meta.env.DEV || this.props.showErrorDetails) && (
+              <pre role="alert" className="text-xs text-left bg-white rounded-lg p-3 mb-4 overflow-auto max-h-32 font-mono text-rose-700 border border-rose-200 break-words">
                 {this.state.error.message}
               </pre>
             )}

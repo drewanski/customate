@@ -35,12 +35,15 @@ export interface CustomizationConfig {
   previewImage?: string;
   // Structured snapshot used to faithfully reproduce / re-print the design.
   designConfig?: {
+    formatVersion?: number;
     baseColor?: string;
     finish?: string;
     pattern?: string;
     patternAccent?: string;
     meshColors?: Record<string, string>;
     designElements?: any[];
+    settings?: Record<string, any>;
+    product?: { sku?: string; name?: string; category?: string; productKey?: string };
     snapshotAt?: string;
   };
 }

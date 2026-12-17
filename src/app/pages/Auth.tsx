@@ -54,6 +54,13 @@ const validatePasswordRules = (pwd: string) => {
 
 export function Login() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedRedirect = searchParams.get('redirect');
+  const postAuthDestination = (role: string) => role === 'admin'
+    ? '/admin'
+    : requestedRedirect?.startsWith('/') && !requestedRedirect.startsWith('//')
+      ? requestedRedirect
+      : '/dashboard';
   const { loginUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,7 +99,7 @@ export function Login() {
       setPostAuthMessage(res.user.role === 'admin' ? 'Opening admin dashboard...' : 'Opening your dashboard...');
       setPostAuthLoading(true);
       await new Promise((r) => setTimeout(r, 700));
-      navigate(res.user.role === 'admin' ? '/admin' : '/dashboard');
+      navigate(postAuthDestination(res.user.role));
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -104,7 +111,7 @@ export function Login() {
     setPostAuthLoading(true);
     setPostAuthMessage(role === 'admin' ? 'Opening admin dashboard...' : 'Opening your dashboard...');
     await new Promise((r) => setTimeout(r, 700));
-    navigate(role === 'admin' ? '/admin' : '/dashboard');
+    navigate(postAuthDestination(role));
   };
 
   useEffect(() => {

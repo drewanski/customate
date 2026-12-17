@@ -495,10 +495,10 @@ export async function aiCritiqueDesign({ image, productName, designContext }) {
 export async function aiListMockupScenes(productType) {
   return apiRequest(`/ai-design/mockup/scenes?productType=${encodeURIComponent(productType || 'shirt')}`);
 }
-export async function aiGenerateMockup({ designImage, productType, productName, scene, bodySize, customDescription }) {
+export async function aiGenerateMockup({ designImage, productType, productName, scene, bodySize, gender, skinTone, customDescription }) {
   return apiRequest('/ai-design/mockup', {
     method: 'POST',
-    body: JSON.stringify({ designImage, productType, productName, scene, bodySize, customDescription }),
+    body: JSON.stringify({ designImage, productType, productName, scene, bodySize, gender, skinTone, customDescription }),
   });
 }
 

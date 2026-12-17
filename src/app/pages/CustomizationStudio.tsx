@@ -1,22 +1,33 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
 import * as THREE from 'three';
-import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
-import { Button } from '../components/Button';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Select } from '../components/Select';
 import { Textarea } from '../components/Textarea';
-import { Card, CardHeader, CardTitle, CardContent } from '../components/Card';
+import { StudioBadge, StudioButton as Button, StudioCard, StudioTab, StudioTooltip } from '../components/studio/StudioPrimitives';
 import { apiRequest } from '../api';
 import { useCart } from '../hooks/useCart';
 import { useAuth } from '../hooks/useAuth';
-import { RotateCw, ZoomIn, Upload, Save, ChevronLeft, ChevronRight, Type, Image as ImageIcon, Settings2, Trash2, Maximize2, Move, LogIn, Box, Wand2, Sparkles, Eraser, Crop as CropIcon } from 'lucide-react';
+import { RotateCw, ZoomIn, Upload, Save, ChevronLeft, ChevronRight, Type, Image as ImageIcon, Settings2, Trash2, Maximize2, Box, Wand2, Sparkles, Eraser, Crop as CropIcon, Layers } from 'lucide-react';
 import { ImageRefineModal } from '../components/customizer/ImageRefineModal';
 import { ShapesPanel } from '../components/customizer/ShapesPanel';
 import { TemplatesPanel } from '../components/customizer/TemplatesPanel';
 import { useRecentColors } from '../hooks/useRecentColors';
 import { autoStickerize } from '../utils/autoStickerize';
+import { nudgeDesignElementOnSurface } from '../utils/designTransform';
 import { AIDesignAssistant } from '../components/AIDesignAssistant';
 import { AIDesignCritique } from '../components/AIDesignCritique';
-import { ProductCustomizer3D, EnvironmentPreset, CameraPreset } from '../components/ProductCustomizer3D';
+import {
+  ProductCustomizer3D,
+  EnvironmentPreset,
+  CameraPreset,
+  ProductAppearanceSettings,
+  DEFAULT_PRODUCT_APPEARANCE,
+  MATERIAL_FINISHES,
+  MaterialFinish,
+  PATTERN_LABELS,
+  PatternKind,
+  PatternThumbnail,
+} from '../components/ProductCustomizer3D';
 import { FlatProductPreview } from '../components/FlatProductPreview';
 import { ProStudioToolbar } from '../components/studio/ProStudioToolbar';
 import { LayersPanel } from '../components/studio/LayersPanel';
@@ -32,11 +43,24 @@ import {
   analyzeDesign,
   probeImageDimensions,
   hasBlockingIssues,
+  getPrintSpec,
   type Issue,
 } from '../utils/printQuality';
-import { estimateUnitPrice, resolveProductCategory } from '../utils/pricing';
+import { estimateUnitPrice, getDesignLayerPricing, resolveProductCategory } from '../utils/pricing';
 import { DesignQualityPanel } from '../components/DesignQualityPanel';
 import { SizeGuideModal } from '../components/SizeGuideModal';
+
+function getStudioPrintType(product: any) {
+  const key = [product?.type, product?.category, product?.sku, product?.productKey, product?.name].filter(Boolean).join(' ').toLowerCase();
+  if (key.includes('shirt')) return 'shirt';
+  if (key.includes('jersey')) return 'jersey';
+  if (key.includes('mug') || key.includes('cup')) return 'mug';
+  if (key.includes('tumbler') || key.includes('bottle')) return 'tumbler';
+  if (key.includes('mouse') || key.includes('pad')) return 'mousepad';
+  if (key.includes('fan')) return 'fan';
+  if (key.includes('tote') || key.includes('bag') || key.includes('purse')) return 'tote';
+  return 'default';
+}
 
 const FALLBACK_PRODUCTS = [
   { id: 'TS001', sku: 'TS001', name: 'Custom Cotton T-Shirt', category: 'Apparel', price: 350, image: '/products/sports-jersey.webp' },
@@ -48,6 +72,12 @@ const FALLBACK_PRODUCTS = [
   { id: 'OT001', sku: 'OT001', name: 'Canvas Tote Bag', category: 'Bags', price: 120, image: '/products/tote-bag.webp' },
   { id: 'CP001', sku: 'CP001', name: 'Small Coin Purse', category: 'Bags', price: 75, image: '/products/tote-bag.webp' },
 ];
+
+type StudioHistorySnapshot = {
+  elements: DesignElement[];
+  customization: Record<string, any>;
+  appearanceSettings: ProductAppearanceSettings;
+};
 
 function getFallbackProduct(productId?: string) {
   if (!productId) return FALLBACK_PRODUCTS[0];
@@ -80,7 +110,8 @@ export function CustomizationStudio() {
   const navigate = useNavigate();
   const [urlParams] = useSearchParams();
   const { addItem } = useCart();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const isAuthenticated = Boolean(user) && localStorage.getItem('isAuthenticated') === 'true';
   const [product, setProduct] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [quantity, setQuantity] = useState(() => {
@@ -90,8 +121,11 @@ export function CustomizationStudio() {
   const [justAdded, setJustAdded] = useState(false);
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: ToastType }>>([]);
   const [activeSidebarTab, setActiveSidebarTab] = useState<'text' | 'image' | 'ai' | 'options'>('text');
+  const [activeStudioStep, setActiveStudioStep] = useState<'create' | 'review' | 'cart'>('create');
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [refineModalOpen, setRefineModalOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   // Cross-session palette of the colors this user has actually used.
   // Updated whenever they pick a text/stroke/shadow color so they don't
@@ -110,6 +144,7 @@ export function CustomizationStudio() {
   const [environment, setEnvironment] = useState<EnvironmentPreset>('studio');
   const [cameraPreset, setCameraPreset] = useState<CameraPreset | null>(null);
   const [autoRotate, setAutoRotate] = useState(false);
+  const [appearanceSettings, setAppearanceSettings] = useState<ProductAppearanceSettings>(DEFAULT_PRODUCT_APPEARANCE);
   const [layersOpen, setLayersOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const studioContainerRef = useRef<HTMLDivElement>(null);
@@ -118,13 +153,17 @@ export function CustomizationStudio() {
   // We keep a stack of design-element snapshots. Every "real" change pushes
   // a snapshot. Undo pops back, redo re-applies. Keep stack bounded to 50
   // entries so memory stays sane.
-  const historyRef = useRef<{ past: any[][]; future: any[][] }>({ past: [], future: [] });
-  const skipNextHistory = useRef(false);
+  const historyRef = useRef<{ past: StudioHistorySnapshot[]; future: StudioHistorySnapshot[] }>({ past: [], future: [] });
+  const suppressHistoryRef = useRef(false);
+  const lastHistoryGroupAtRef = useRef(0);
+  const studioReadyRef = useRef(false);
   const [historyVersion, setHistoryVersion] = useState(0); // bump to re-render undo/redo enabled state
 
   // ─── Save / Load designs ───────────────────────────────────────────────
   const [saveModalOpen, setSaveModalOpen] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [savedSnapshots, setSavedSnapshots] = useState<any[]>([]);
+  const [savedDesignsLoading, setSavedDesignsLoading] = useState(false);
   // True whenever there's an unsaved change. Drives the beforeunload warning.
   const [isDirty, setIsDirty] = useState(false);
   const [isPreview3D, setIsPreview3D] = useState(true);
@@ -144,6 +183,14 @@ export function CustomizationStudio() {
     designElementsRef.current = designElements;
   }, [designElements]);
 
+  useEffect(() => {
+    if (designElements.length === 0) setLayersOpen(false);
+  }, [designElements.length]);
+  // These refs let event handlers read the latest history helpers without
+  // referencing their later declarations during the first render.
+  const captureHistorySnapshotRef = useRef<(() => StudioHistorySnapshot) | null>(null);
+  const recordHistorySnapshotRef = useRef<(() => void) | null>(null);
+
   // Convert existing customization to design elements will be added after customization state declaration
 
   // Handle design changes from 3D designer.
@@ -151,34 +198,63 @@ export function CustomizationStudio() {
   // raycast / gizmo), not the 0–100 slider percentages. We only mirror back the
   // content/style fields, not the 3D pose — pose lives on designElements.
   const handleDesignChange = useCallback((elements: DesignElement[]) => {
-    // Push to history stack — but skip if this change came FROM an undo/redo
-    // (otherwise undo would just create another history entry and we'd loop)
-    if (!skipNextHistory.current) {
-      historyRef.current.past.push(designElementsRef.current);
-      if (historyRef.current.past.length > 50) {
-        historyRef.current.past.shift();
-      }
-      historyRef.current.future = []; // clear redo stack on a fresh edit
-      setHistoryVersion((v) => v + 1);
-    }
-    skipNextHistory.current = false;
+    // The 3D child only reports user interactions (surface placement/gizmo
+    // transforms), so this always represents a real editable action.
+    if (!suppressHistoryRef.current) recordHistorySnapshotRef.current?.();
 
     setDesignElements(elements);
     setIsDirty(true);
 
-    const textElement = elements.find(el => el.type === 'text');
-    const imageElement = elements.find(el => el.type === 'image');
+    // Only the original sidebar-bound layers mirror into the legacy
+    // customization fields. Extra layers stay independent instead of
+    // accidentally creating duplicate text_1/image_1 elements.
+    const textElement = elements.find(el => el.id === 'text_1');
+    const imageElement = elements.find(el => el.id === 'image_1');
+    const previousTextElement = designElementsRef.current.find(el => el.id === textElement?.id);
+    const previousImageElement = designElementsRef.current.find(el => el.id === imageElement?.id);
+    const moved = (next?: DesignElement, previous?: DesignElement) => !!next && !!previous && (
+      Math.abs(next.position.x - previous.position.x) > 0.00001 ||
+      Math.abs(next.position.y - previous.position.y) > 0.00001 ||
+      Math.abs((next.position.z ?? 0) - (previous.position.z ?? 0)) > 0.00001 ||
+      next.normal?.x !== previous.normal?.x ||
+      next.normal?.y !== previous.normal?.y ||
+      next.normal?.z !== previous.normal?.z
+    );
+    const textWasMoved = moved(textElement, previousTextElement);
+    const imageWasMoved = moved(imageElement, previousImageElement);
 
-    setCustomization(prev => ({
+    setCustomizationState(prev => ({
       ...prev,
-      text: textElement?.content ?? prev.text,
+      text: textElement?.content ?? (designElementsRef.current.some(el => el.id === 'text_1') ? '' : prev.text),
       color: textElement?.color ?? prev.color,
+      font: textElement?.font ?? prev.font,
       textRotation: textElement?.rotation ?? prev.textRotation,
       textScale: textElement?.scale ?? prev.textScale,
-      image: imageElement?.content ?? prev.image,
+      image: imageElement?.content ?? (designElementsRef.current.some(el => el.id === 'image_1') ? '' : prev.image),
       imageScale: imageElement?.scale ?? prev.imageScale,
       imageRotation: imageElement?.rotation ?? prev.imageRotation,
+      imageOpacity: imageElement?.opacity ?? prev.imageOpacity,
+      imageFlipX: imageElement ? !!imageElement.flipX : prev.imageFlipX,
+      imageFlipY: imageElement ? !!imageElement.flipY : prev.imageFlipY,
+      textPosition: textWasMoved ? { x: 50, y: 50, z: 0 } : prev.textPosition,
+      imagePosition: imageWasMoved ? { x: 50, y: 50, z: 0 } : prev.imagePosition,
     }));
+  }, []);
+
+  const applyHistorySnapshot = useCallback((snapshot: StudioHistorySnapshot) => {
+    const text = snapshot.elements.find((element) => element.id === 'text_1') || snapshot.elements.find((element) => element.type === 'text');
+    const image = snapshot.elements.find((element) => element.id === 'image_1') || snapshot.elements.find((element) => element.type === 'image');
+    setDesignElements(snapshot.elements);
+    setCustomizationState((previous) => ({
+      ...previous,
+      ...snapshot.customization,
+      text: text?.content ?? snapshot.customization.text ?? '',
+      image: image?.content || '',
+    }));
+    setAppearanceSettings(snapshot.appearanceSettings);
+    setActiveDesignElement((active) => snapshot.elements.some((element) => element.id === active)
+      ? active
+      : snapshot.elements[0]?.id || null);
   }, []);
 
   // ─── Undo / Redo ────────────────────────────────────────────────────────
@@ -188,22 +264,28 @@ export function CustomizationStudio() {
   const handleUndo = useCallback(() => {
     const h = historyRef.current;
     if (h.past.length === 0) return;
+    const currentSnapshot = captureHistorySnapshotRef.current?.();
+    if (!currentSnapshot) return;
     const prev = h.past.pop()!;
-    h.future.push(designElementsRef.current);
-    skipNextHistory.current = true;
-    setDesignElements(prev);
+    h.future.push(currentSnapshot);
+    lastHistoryGroupAtRef.current = 0;
+    applyHistorySnapshot(prev);
+    setIsDirty(true);
     setHistoryVersion((v) => v + 1);
-  }, []);
+  }, [applyHistorySnapshot]);
 
   const handleRedo = useCallback(() => {
     const h = historyRef.current;
     if (h.future.length === 0) return;
+    const currentSnapshot = captureHistorySnapshotRef.current?.();
+    if (!currentSnapshot) return;
     const next = h.future.pop()!;
-    h.past.push(designElementsRef.current);
-    skipNextHistory.current = true;
-    setDesignElements(next);
+    h.past.push(currentSnapshot);
+    lastHistoryGroupAtRef.current = 0;
+    applyHistorySnapshot(next);
+    setIsDirty(true);
     setHistoryVersion((v) => v + 1);
-  }, []);
+  }, [applyHistorySnapshot]);
 
   // ─── Fullscreen ─────────────────────────────────────────────────────────
   const toggleFullscreen = useCallback(async () => {
@@ -245,8 +327,9 @@ export function CustomizationStudio() {
   // ─── Keyboard shortcuts ─────────────────────────────────────────────────
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const target = e.target as HTMLElement;
+      const tag = target?.tagName;
+      if (target?.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
 
       const meta = e.ctrlKey || e.metaKey;
       if (meta && e.key.toLowerCase() === 'z' && !e.shiftKey) {
@@ -259,53 +342,44 @@ export function CustomizationStudio() {
         toggleFullscreen();
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
         if (activeDesignElement) {
-          setDesignElements((prev) => prev.filter((el) => el.id !== activeDesignElement));
+          handleDesignChange(designElementsRef.current.filter((el) => el.id !== activeDesignElement));
           setActiveDesignElement(null);
         }
       } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && activeDesignElement) {
-        // Nudge the active layer's position. 1% normally, 5% with Shift.
+        // Arrow keys move in surface-relative 3D units, not percentage values
+        // that could send decals far outside the product model.
         e.preventDefault();
-        const step = e.shiftKey ? 5 : 1;
-        setDesignElements((prev) =>
-          prev.map((el) => {
-            if (el.id !== activeDesignElement) return el;
-            const cur = el.position || { x: 50, y: 50 };
-            let nx = cur.x;
-            let ny = cur.y;
-            if (e.key === 'ArrowUp') ny = Math.max(0, cur.y - step);
-            if (e.key === 'ArrowDown') ny = Math.min(100, cur.y + step);
-            if (e.key === 'ArrowLeft') nx = Math.max(0, cur.x - step);
-            if (e.key === 'ArrowRight') nx = Math.min(100, cur.x + step);
-            return { ...el, position: { ...cur, x: nx, y: ny } };
-          })
-        );
+        const step = e.shiftKey ? 0.05 : 0.01;
+        const active = designElementsRef.current.find((el) => el.id === activeDesignElement);
+        if (!active?.normal || active.locked) return;
+        const horizontal = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+        const vertical = e.key === 'ArrowUp' ? 1 : e.key === 'ArrowDown' ? -1 : 0;
+        handleDesignChange(designElementsRef.current.map((el) => el.id === activeDesignElement
+          ? nudgeDesignElementOnSurface(el, horizontal, vertical, step)
+          : el));
       } else if ((e.key === '+' || e.key === '=' || e.key === '-' || e.key === '_') && activeDesignElement) {
         // Scale the active layer with +/-.
         e.preventDefault();
         const inc = (e.key === '+' || e.key === '=') ? 0.1 : -0.1;
-        setDesignElements((prev) =>
-          prev.map((el) => {
-            if (el.id !== activeDesignElement) return el;
-            const cur = el.scale ?? 1;
-            return { ...el, scale: Math.max(0.3, Math.min(3, Number((cur + inc).toFixed(2)))) };
-          })
-        );
+        handleDesignChange(designElementsRef.current.map((el) => {
+          if (el.id !== activeDesignElement || el.locked) return el;
+          const cur = el.scale ?? 1;
+          return { ...el, scale: Math.max(0.25, Math.min(3, Number((cur + inc).toFixed(2)))) };
+        }));
       } else if (e.key.toLowerCase() === 'r' && !meta && activeDesignElement) {
         // Rotate the active layer. R = +15deg, Shift+R = -15deg.
         e.preventDefault();
         const delta = e.shiftKey ? -15 : 15;
-        setDesignElements((prev) =>
-          prev.map((el) => {
-            if (el.id !== activeDesignElement) return el;
-            const cur = el.rotation ?? 0;
-            return { ...el, rotation: ((cur + delta) % 360 + 360) % 360 };
-          })
-        );
+        handleDesignChange(designElementsRef.current.map((el) => {
+          if (el.id !== activeDesignElement || el.locked) return el;
+          const cur = el.rotation ?? 0;
+          return { ...el, rotation: ((cur + delta) % 360 + 360) % 360 };
+        }));
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleUndo, handleRedo, toggleFullscreen, activeDesignElement]);
+  }, [handleUndo, handleRedo, toggleFullscreen, activeDesignElement, handleDesignChange]);
 
   const canvasRef = useRef<HTMLDivElement>(null);
 
@@ -319,18 +393,19 @@ export function CustomizationStudio() {
   };
 
   const [view, setView] = useState<'front' | 'back'>('front');
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState(128);
   // ─── Print-quality state ────────────────────────────────────────────────
   // Issues list is recomputed any time the customization or image dims change.
-  // imageDims is probed once per image change — async, cached in state so the
-  // synchronous analyzer can use it.
-  const [imageDims, setImageDims] = useState<{ width: number; height: number } | null>(null);
+  // Keep dimensions per image layer so print checks include artwork added
+  // from the Layers panel, not only the primary upload slot.
+  const [imageDimsByLayer, setImageDimsByLayer] = useState<Record<string, { source: string; dimensions: { width: number; height: number } | null }>>({});
+  const imageProbeCacheRef = useRef(new Map<string, Promise<{ width: number; height: number } | null>>());
   const [qualityIssues, setQualityIssues] = useState<Issue[]>([]);
 
   // Size-guide modal trigger (panel revision #1)
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
-  const [customization, setCustomization] = useState({
+  const [customization, setCustomizationState] = useState({
     template: '',
     text: '',
     font: 'Arial',
@@ -359,6 +434,12 @@ export function CustomizationStudio() {
     textShadow: 0,               // 0..10 — shadow blur radius
     textShadowColor: '#000000',  // shadow color
     textLetterSpacing: 0,        // -5..20 px letter spacing
+    // Typographic weight / style — flow through to textToTexture() so the
+    // user can actually dial the type down to a thin sans or up to a slab.
+    // Before this, every text decal rendered 'bold' regardless of the
+    // picked font, so Playfair looked the same weight as Impact.
+    textWeight: 'bold' as 'normal' | 'bold' | 'black',
+    textItalic: false,
     // ─ Quotation-workflow pricing fields ─────────────────────────────────
     // These map 1:1 to the pricing engine. Defaults are safe values for
     // a cotton shirt with a logo print — overridden below as soon as the
@@ -367,6 +448,34 @@ export function CustomizationStudio() {
     printingMethod: 'dtf' as 'dtf' | 'sublimation' | 'standard',
     printSize: 'logo' as 'none' | 'logo' | 'a4' | 'a3' | 'a2',
   });
+
+  const captureHistorySnapshot = useCallback((): StudioHistorySnapshot => ({
+    elements: [...designElementsRef.current],
+    customization: { ...customization, image: '' },
+    appearanceSettings: { ...appearanceSettings, meshColors: { ...appearanceSettings.meshColors } },
+  }), [customization, appearanceSettings]);
+
+  const recordHistorySnapshot = useCallback(() => {
+    const now = Date.now();
+    if (now - lastHistoryGroupAtRef.current > 500) {
+      historyRef.current.past.push(captureHistorySnapshot());
+      if (historyRef.current.past.length > 50) historyRef.current.past.shift();
+    }
+    lastHistoryGroupAtRef.current = now;
+    historyRef.current.future = [];
+    setHistoryVersion((version) => version + 1);
+  }, [captureHistorySnapshot]);
+
+  captureHistorySnapshotRef.current = captureHistorySnapshot;
+  recordHistorySnapshotRef.current = recordHistorySnapshot;
+
+  // Route all studio edits through one setter so changes from text, artwork,
+  // positioning and product options share dirty-state and undo behavior.
+  const setCustomization: React.Dispatch<React.SetStateAction<typeof customization>> = (value) => {
+    if (studioReadyRef.current && !suppressHistoryRef.current) recordHistorySnapshot();
+    if (studioReadyRef.current) setIsDirty(true);
+    setCustomizationState(value);
+  };
 
   const getSurfaceBasis = useCallback((normal?: { x: number; y: number; z: number }) => {
     if (!normal) return null;
@@ -395,12 +504,13 @@ export function CustomizationStudio() {
       .addScaledVector(basis.v, yOffset)
       .addScaledVector(basis.normal, zOffset);
 
+    const origin = element.positionOrigin || element.position;
     return {
       ...element,
       position: {
-        x: element.position.x + delta.x,
-        y: element.position.y + delta.y,
-        z: (element.position.z ?? 0) + delta.z,
+        x: origin.x + delta.x,
+        y: origin.y + delta.y,
+        z: (origin.z ?? 0) + delta.z,
       },
     };
   }, [getSurfaceBasis]);
@@ -424,13 +534,11 @@ export function CustomizationStudio() {
   // The print-size picker (Logo / A4 / A3 / A2) doubles as the size of the
   // actual decal on the 3D model. Tapping a different print size snaps
   // both the text and image scales to a sensible default for that print:
-  //   Logo  → 0.45  (small chest logo)
-  //   A4    → 0.95  (medium, the default)
-  //   A3    → 1.45  (large)
-  //   A2    → 1.85  (extra-large, near full coverage)
-  // The user can still fine-tune with the +/- gizmo afterwards.
+  // The presets are fractions of the product's maximum printable width.
+  // Keeping them at or below 1.0 prevents preset selection from silently
+  // placing artwork beyond the defined print area.
   useEffect(() => {
-    const scaleMap: Record<string, number> = { logo: 0.45, a4: 0.95, a3: 1.45, a2: 1.85, none: 0.95 };
+    const scaleMap: Record<string, number> = { logo: 0.3, a4: 0.7, a3: 0.9, a2: 1, none: 0.7 };
     const target = scaleMap[customization.printSize] ?? 0.95;
     setCustomization((c) => ({
       ...c,
@@ -441,22 +549,40 @@ export function CustomizationStudio() {
   }, [customization.printSize]);
 
   // ─── Print-quality plumbing ────────────────────────────────────────────
-  // Probe the uploaded image's natural dimensions whenever it changes. We
-  // need this for the DPI check; without it the analyzer has nothing to
-  // compare against the print size.
+  // Probe every image layer for print-resolution checks.
   useEffect(() => {
     let cancelled = false;
-    if (!customization.image) {
-      setImageDims(null);
+    const imageLayers = designElements.filter((element) => element.type === 'image' && !!element.content);
+    if (imageLayers.length === 0) {
+      setImageDimsByLayer({});
       return;
     }
-    probeImageDimensions(customization.image).then((dims) => {
-      if (!cancelled) setImageDims(dims);
-    });
+    Promise.all(imageLayers.map(async (element) => {
+      let probe = imageProbeCacheRef.current.get(element.content);
+      if (!probe) {
+        probe = probeImageDimensions(element.content);
+        imageProbeCacheRef.current.set(element.content, probe);
+      }
+      return [element.id, element.content, await probe] as const;
+    }))
+      .then((results) => {
+        if (!cancelled) {
+          const next = Object.fromEntries(results.map(([id, source, dimensions]) => [id, { source, dimensions }]));
+          setImageDimsByLayer((previous) => {
+            const sameKeys = Object.keys(previous).length === Object.keys(next).length && Object.keys(next).every((key) => key in previous);
+            const sameValues = sameKeys && Object.keys(next).every((key) => {
+              const a = previous[key];
+              const b = next[key];
+              return a.source === b.source && (a.dimensions === b.dimensions || (!!a.dimensions && !!b.dimensions && a.dimensions.width === b.dimensions.width && a.dimensions.height === b.dimensions.height));
+            });
+            return sameValues ? previous : next;
+          });
+        }
+      });
     return () => {
       cancelled = true;
     };
-  }, [customization.image]);
+  }, [designElements]);
 
   // ─── Snapshot ────────────────────────────────────────────────────────
   // Grab a high-res PNG of the 3D scene. Relies on the canvas being
@@ -505,45 +631,47 @@ export function CustomizationStudio() {
   // Re-run the full analysis whenever anything that affects print output
   // changes. Result list is sorted error → warning → info.
   useEffect(() => {
-    const productType = (product?.type || product?.category || product?.sku || 'default')
-      .toString()
-      .toLowerCase();
-    // Normalize category strings to PRINT_SPECS keys
-    const typeKey =
-      productType.includes('shirt') ? 'shirt' :
-      productType.includes('jersey') ? 'jersey' :
-      productType.includes('mug') ? 'mug' :
-      productType.includes('tumbler') ? 'tumbler' :
-      productType.includes('mouse') ? 'mousepad' :
-      productType.includes('fan') ? 'fan' :
-      productType.includes('tote') || productType.includes('bag') || productType.includes('purse') ? 'tote' :
-      'default';
+    const typeKey = getStudioPrintType(product);
 
-    const issues = analyzeDesign({
-      productType: typeKey,
-      imageSrc: customization.image || undefined,
-      imageDims,
-      text: customization.text || undefined,
-      textSize: customization.textSize,
-      textColor: customization.color,
-      productColor: customization.productColor,
-      imageScale: customization.imageScale,
-      textScale: customization.textScale,
+    const issues = designElements.flatMap((element) => {
+      if (element.hidden) return [];
+      const isText = element.type === 'text';
+      const imageProbe = isText ? undefined : imageDimsByLayer[element.id];
+      const imageDims = imageProbe?.source === element.content ? imageProbe.dimensions : undefined;
+      const label = isText ? (element.content || 'Text layer') : 'Image artwork';
+      if (!isText && element.content && imageProbe?.source === element.content && !imageDims) {
+        return [{
+          code: `${element.id}_IMAGE_DIMENSIONS_UNKNOWN`,
+          severity: 'warning' as const,
+          message: `${label}: image resolution could not be checked automatically.`,
+          hint: 'Use a high-resolution source image and inspect the preview before ordering.',
+        }];
+      }
+      return analyzeDesign({
+        productType: typeKey,
+        imageSrc: isText ? undefined : element.content,
+        imageDims,
+        text: isText ? element.content : undefined,
+        textSize: isText && element.id === 'text_1' ? customization.textSize : 24,
+        textColor: element.color || customization.color,
+        productColor: customization.productColor,
+        imageScale: isText ? undefined : element.scale,
+        textScale: isText ? element.scale : undefined,
+        layerScale: element.scale,
+      }).map((issue) => ({ ...issue, code: `${element.id}_${issue.code}`, message: `${label}: ${issue.message}` }));
     });
     setQualityIssues(issues);
   }, [
     product,
-    imageDims,
-    customization.image,
-    customization.text,
+    imageDimsByLayer,
+    designElements,
     customization.textSize,
     customization.color,
     customization.productColor,
-    customization.imageScale,
-    customization.textScale,
   ]);
 
-  const checkoutBlocked = hasBlockingIssues(qualityIssues);
+  const qualityCheckLoading = designElements.some((element) => !element.hidden && element.type === 'image' && !!element.content && imageDimsByLayer[element.id]?.source !== element.content);
+  const checkoutBlocked = qualityCheckLoading || hasBlockingIssues(qualityIssues);
 
   // Rebuild design elements when slider-driven content/style fields change,
   // BUT preserve the 3D pose (position, normal, meshName) captured by the
@@ -566,6 +694,7 @@ export function CustomizationStudio() {
           type: 'text',
           content: customization.text,
           position: existing?.normal ? existing.position : { x: 0, y: 0, z: 0 },
+          positionOrigin: existing?.positionOrigin,
           normal: existing?.normal,
           meshName: existing?.meshName,
           surface: existing?.surface ?? customization.textSurface,
@@ -582,7 +711,9 @@ export function CustomizationStudio() {
           shadow: customization.textShadow || 0,
           shadowColor: customization.textShadowColor || '#000000',
           letterSpacing: customization.textLetterSpacing || 0,
-        });
+          fontWeight: customization.textWeight,
+          italic: !!customization.textItalic,
+        } as any);
       }
 
       if (customization.image) {
@@ -592,6 +723,7 @@ export function CustomizationStudio() {
           type: 'image',
           content: customization.image,
           position: existing?.normal ? existing.position : { x: 0, y: 0, z: 0 },
+          positionOrigin: existing?.positionOrigin,
           normal: existing?.normal,
           meshName: existing?.meshName,
           surface: existing?.surface ?? customization.imageSurface,
@@ -625,6 +757,8 @@ export function CustomizationStudio() {
     customization.textShadow,
     customization.textShadowColor,
     customization.textLetterSpacing,
+    customization.textWeight,
+    customization.textItalic,
     customization.imageOpacity,
     customization.imageFlipX,
     customization.imageFlipY,
@@ -639,6 +773,7 @@ export function CustomizationStudio() {
 
   useEffect(() => {
     if (!productId) return;
+    studioReadyRef.current = false;
     setLoading(true);
     apiRequest(`/inventory/${productId}`)
       .then((data) => {
@@ -660,12 +795,58 @@ export function CustomizationStudio() {
         setCustomization((c) => ({ ...c, productCategory: cat, printingMethod: method }));
       })
       .catch(() => setProduct(import.meta.env.DEV ? getFallbackProduct(productId) : null))
-      .finally(() => setLoading(false));
+      .finally(() => {
+        studioReadyRef.current = true;
+        setLoading(false);
+      });
   }, [productId]);
+
+  // Designs are fetched only for signed-in users and are never auto-restored
+  // into the canvas. A new studio visit always starts from product defaults.
+  useEffect(() => {
+    if (loading || authLoading || !product) return;
+    if (!isAuthenticated) {
+      setSavedSnapshots([]);
+      setSavedDesignsLoading(false);
+      setLastSavedAt(null);
+      return;
+    }
+
+    let cancelled = false;
+    setSavedDesignsLoading(true);
+    apiRequest('/designs')
+      .then((designs) => {
+        if (cancelled) return;
+        const currentProductKey = String(product.sku || product.id || product._id || productId || '');
+        const normalized = (Array.isArray(designs) ? designs : [])
+          .filter((design: any) => String(design.product || '') === currentProductKey)
+          .map((design: any) => ({
+            _id: design._id,
+            savedAt: design.createdAt || new Date(design.ts || Date.now()).toISOString(),
+            productName: design.elements?.productName || product.name,
+            customization: design.elements?.customization || {},
+            designElements: Array.isArray(design.elements?.designElements) ? design.elements.designElements : [],
+            environment: design.elements?.environment,
+            appearanceSettings: design.elements?.appearanceSettings,
+          }));
+        setSavedSnapshots(normalized);
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setSavedSnapshots([]);
+          addToast(error?.message || 'Could not load your saved designs.', 'error');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSavedDesignsLoading(false);
+      });
+
+    return () => { cancelled = true; };
+  }, [loading, authLoading, isAuthenticated, product, productId]);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] flex flex-col">
+      <div className="h-full min-h-0 overflow-hidden bg-[#F8FAFC] flex flex-col">
         {/* Header skeleton */}
         <div className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6">
           <div className="flex items-center gap-4">
@@ -678,7 +859,7 @@ export function CustomizationStudio() {
           <div className="w-28 h-9 rounded-full bg-slate-200 animate-pulse" />
         </div>
         {/* Body skeleton */}
-        <div className="flex-1 flex">
+        <div className="flex-1 min-h-0 flex overflow-hidden">
           <div className="w-20 bg-white border-r border-slate-200 flex flex-col items-center py-6 gap-6">
             {[0, 1, 2].map((i) => (
               <div key={i} className="w-12 h-12 rounded-2xl bg-slate-100 animate-pulse" />
@@ -711,12 +892,27 @@ export function CustomizationStudio() {
     );
   }
   
+  // Font roster designed for apparel / product print. Mixes system-safe
+  // sans/serif/mono with the Google Fonts loaded in index.css (see the
+  // "studio-fonts" <link> block). If a font fails to resolve, the browser
+  // falls back through the family stack so text never disappears.
   const fontOptions = [
-    { value: 'Arial', label: 'Arial' },
-    { value: 'Helvetica', label: 'Helvetica' },
-    { value: 'Times New Roman', label: 'Times New Roman' },
-    { value: 'Courier', label: 'Courier' },
-    { value: 'Script', label: 'Script' },
+    { value: 'Inter, Arial, sans-serif', label: 'Inter — modern sans' },
+    { value: 'Arial, sans-serif', label: 'Arial — safe sans' },
+    { value: 'Helvetica, Arial, sans-serif', label: 'Helvetica — classic sans' },
+    { value: 'Montserrat, Arial, sans-serif', label: 'Montserrat — geometric' },
+    { value: '"Oswald", "Arial Narrow", sans-serif', label: 'Oswald — tall & bold' },
+    { value: '"Bebas Neue", Impact, sans-serif', label: 'Bebas Neue — jersey caps' },
+    { value: 'Impact, "Arial Black", sans-serif', label: 'Impact — poster block' },
+    { value: '"Anton", Impact, sans-serif', label: 'Anton — heavy display' },
+    { value: '"Playfair Display", Georgia, serif', label: 'Playfair — editorial serif' },
+    { value: 'Georgia, "Times New Roman", serif', label: 'Georgia — soft serif' },
+    { value: '"Times New Roman", Times, serif', label: 'Times New Roman' },
+    { value: '"Pacifico", "Brush Script MT", cursive', label: 'Pacifico — script' },
+    { value: '"Permanent Marker", "Comic Sans MS", cursive', label: 'Permanent Marker' },
+    { value: '"Comic Sans MS", "Comic Sans", sans-serif', label: 'Comic Sans — playful' },
+    { value: '"Courier New", Courier, monospace', label: 'Courier — mono' },
+    { value: '"JetBrains Mono", "Courier New", monospace', label: 'JetBrains Mono' },
   ];
   
   const placementOptions = [
@@ -737,6 +933,10 @@ export function CustomizationStudio() {
     : null;
   const pricingCustomization = {
     ...customization,
+    designConfig: {
+      ...(customization as any).designConfig,
+      designElements,
+    },
     productCategory: resolveProductCategory({
       category: product.category,
       productKey: product.productKey,
@@ -746,47 +946,63 @@ export function CustomizationStudio() {
     shirtTypePriceModifier: Number(pickedShirtType?.priceModifier) || 0,
     basePrice: product.price,
   };
-  const unitPrice = estimateUnitPrice({ name: product.name, customization: pricingCustomization }).unit;
+  const unitEstimate = estimateUnitPrice({ name: product.name, customization: pricingCustomization });
+  const unitPrice = unitEstimate.unit;
+  const baseSubtotal = unitEstimate.base * quantity;
+  const fabricSubtotal = (Number(pickedFabric?.priceModifier) || 0) * quantity;
+  const extrasSubtotal = (unitEstimate.printSizeFee + (Number(pickedShirtType?.priceModifier) || 0)) * quantity;
+  const designLayerPricing = getDesignLayerPricing(pricingCustomization);
+  const designSubtotal = unitEstimate.designFee * quantity;
+  const printTypeKey = getStudioPrintType(product);
+  const printSpec = getPrintSpec(printTypeKey);
   const totalPrice = (unitPrice * quantity).toFixed(2);
 
   const canUndo = historyRef.current.past.length > 0;
   const canRedo = historyRef.current.future.length > 0;
 
-  // Save / Load — declared here since these read `product` which is loaded
-  // by the time we reach the JSX return below. Uses localStorage; later we
-  // can swap to backend POST /api/designs.
-  const SAVE_KEY = `customate.designs.${product?.sku || product?.id || 'default'}`;
+  // Saving is always explicit and requires an authenticated account.
+  const requestSignInForDesigns = () => {
+    const returnTo = `/product/${encodeURIComponent(productId || product?.id || '')}/customize${window.location.search}`;
+    navigate(`/login?redirect=${encodeURIComponent(returnTo)}`);
+  };
 
-  // List of saved snapshots for the toolbar's "Load" dropdown. Re-read from
-  // localStorage on every render so it stays in sync without a useEffect.
-  const savedSnapshots = (() => {
-    try {
-      return JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
-    } catch {
-      return [];
+  const handleSave = async () => {
+    if (!isAuthenticated) {
+      requestSignInForDesigns();
+      return;
     }
-  })();
-
-  const handleSave = () => {
     try {
+      const saved = await apiRequest('/designs', {
+        method: 'POST',
+        body: JSON.stringify({
+          product: String(product?.sku || product?.id || product?._id || productId || ''),
+          color: customization.color || '#FFFFFF',
+          size: customization.size || 'M',
+          elements: {
+            productName: product?.name,
+            customization,
+            designElements: designElementsRef.current,
+            environment,
+            appearanceSettings,
+          },
+          ts: Date.now(),
+        }),
+      });
       const snapshot = {
-        savedAt: new Date().toISOString(),
-        productSku: product?.sku || product?.id || '',
-        productName: product?.name,
-        customization,
-        designElements: designElementsRef.current,
-        environment,
+        _id: saved._id,
+        savedAt: saved.createdAt || new Date(saved.ts || Date.now()).toISOString(),
+        productName: saved.elements?.productName || product?.name,
+        customization: saved.elements?.customization || customization,
+        designElements: saved.elements?.designElements || designElementsRef.current,
+        environment: saved.elements?.environment || environment,
+        appearanceSettings: saved.elements?.appearanceSettings || appearanceSettings,
       };
-      const existing = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
-      const next = [snapshot, ...existing].slice(0, 10);
-      localStorage.setItem(SAVE_KEY, JSON.stringify(next));
-      addToast('Design saved locally', 'success');
-      // Force a re-render so the load dropdown picks up the new snapshot
-      setHistoryVersion((v) => v + 1);
-      setLastSavedAt(new Date());
+      setSavedSnapshots((previous) => [snapshot, ...previous].slice(0, 50));
+      addToast('Design saved to your account.', 'success');
+      setLastSavedAt(new Date(snapshot.savedAt));
       setIsDirty(false);
-    } catch {
-      addToast('Could not save design', 'error');
+    } catch (error: any) {
+      addToast(error?.message || 'Could not save design.', 'error');
     }
   };
 
@@ -823,40 +1039,115 @@ export function CustomizationStudio() {
   };
 
   const handleLoad = (snapshot: any) => {
+    if (!isAuthenticated) {
+      requestSignInForDesigns();
+      return;
+    }
     try {
+      suppressHistoryRef.current = true;
+      historyRef.current = { past: [], future: [] };
+      lastHistoryGroupAtRef.current = 0;
       if (snapshot.customization) {
         setCustomization((prev) => ({ ...prev, ...snapshot.customization }));
       }
       if (Array.isArray(snapshot.designElements)) {
-        skipNextHistory.current = true;
         setDesignElements(snapshot.designElements);
       }
       if (snapshot.environment) setEnvironment(snapshot.environment);
+      setAppearanceSettings(snapshot.appearanceSettings || DEFAULT_PRODUCT_APPEARANCE);
+      suppressHistoryRef.current = false;
       addToast(`Loaded design from ${new Date(snapshot.savedAt).toLocaleString()}`, 'success');
       setIsDirty(false); // Just-loaded state is "clean" relative to that snapshot
     } catch (err) {
+      suppressHistoryRef.current = false;
       console.error('Load failed:', err);
       addToast('Could not load design', 'error');
     }
   };
 
   const handleDeleteSaved = (savedAt: string) => {
+    if (!isAuthenticated) {
+      requestSignInForDesigns();
+      return;
+    }
     try {
-      const existing = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]');
-      const next = existing.filter((s: any) => s.savedAt !== savedAt);
-      localStorage.setItem(SAVE_KEY, JSON.stringify(next));
-      setHistoryVersion((v) => v + 1);
-      addToast('Saved design removed', 'info');
-    } catch {
-      addToast('Could not delete', 'error');
+      const snapshot = savedSnapshots.find((item) => item.savedAt === savedAt);
+      if (!snapshot?._id) return;
+      apiRequest(`/designs/${encodeURIComponent(snapshot._id)}`, { method: 'DELETE' })
+        .then(() => {
+          setSavedSnapshots((previous) => previous.filter((item) => item._id !== snapshot._id));
+          addToast('Saved design removed.', 'info');
+        })
+        .catch((error: any) => addToast(error?.message || 'Could not delete design.', 'error'));
+    } catch (error: any) {
+      addToast(error?.message || 'Could not delete design.', 'error');
     }
   };
 
+  const handleAddToCart = () => {
+    if (!user) {
+      navigate(`/login?redirect=${encodeURIComponent(`/product/${productId}/customize${window.location.search}`)}`);
+      return;
+    }
+    if (checkoutBlocked) {
+      setActiveStudioStep('review');
+      setMobileSheetOpen(true);
+      addToast('Review the print-quality checks before adding this design to your cart.', 'error');
+      return;
+    }
+
+    let previewImage: string | undefined;
+    try {
+      const canvas = document.querySelector('canvas') as HTMLCanvasElement | null;
+      if (canvas) previewImage = canvas.toDataURL('image/png');
+    } catch (error) {
+      console.warn('Failed to snapshot design canvas:', error);
+    }
+
+    const isCustomized = designElements.length > 0 ||
+      (customization.productColor && customization.productColor.toLowerCase() !== '#ffffff');
+    const enrichedCustomization = {
+      ...customization,
+      isCustomized,
+      previewImage,
+      designConfig: {
+        formatVersion: 1,
+        baseColor: customization.productColor,
+        designElements,
+        appearance: appearanceSettings,
+        settings: {
+          ...Object.fromEntries(Object.entries(customization).filter(([key]) => key !== 'image')),
+          fabricLabel: pickedFabric?.label || '',
+          fabricMaterial: pickedFabric?.material || '',
+          shirtTypeLabel: pickedShirtType?.label || '',
+        },
+        product: {
+          sku: product?.sku || '',
+          name: product?.name || '',
+          category: product?.category || '',
+          productKey: product?.productKey || '',
+        },
+        snapshotAt: new Date().toISOString(),
+      },
+    };
+
+    addItem({ ...product, price: unitPrice }, {
+      ...enrichedCustomization,
+      ...pricingCustomization,
+      // Keep the full saved snapshot (settings, product metadata, and layers)
+      // while pricing from the current live layer array above.
+      designConfig: enrichedCustomization.designConfig,
+    }, quantity);
+    addToast(isCustomized ? 'Custom design added to cart!' : 'Added to cart!', 'success');
+    setJustAdded(true);
+    window.setTimeout(() => setJustAdded(false), 2000);
+  };
+
   return (
-    // h-screen + overflow-hidden on the root locks the studio to the
-    // viewport so the customer never has to scroll the page itself.
-    // The sidebar scrolls internally, the 3D viewer stays put.
-    <div className="h-screen overflow-hidden bg-[#F8FAFC] flex flex-col">
+    // The CustomerLayout gives this route the available viewport height;
+    // keeping the studio at h-full prevents document scrolling while panels
+    // and the canvas manage their own internal scroll/interaction.
+    <div className="customization-studio h-full min-h-0 overflow-hidden bg-[#F8FAFC] flex flex-col">
       <ToastContainer toasts={toasts} removeToast={removeToast} />
       
       {/* Top Navigation Bar — back, title, breadcrumb, save indicator, price + CTA */}
@@ -871,7 +1162,7 @@ export function CustomizationStudio() {
           </button>
           {/* Product avatar + title — breadcrumb hidden on mobile to save space */}
           <div className="flex items-center gap-2 md:gap-3 min-w-0">
-            <div className="hidden sm:flex w-9 h-9 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 items-center justify-center text-white shadow-sm shrink-0">
+            <div className="hidden sm:flex w-9 h-9 rounded-lg bg-blue-700 items-center justify-center text-white shadow-sm shrink-0">
               <Box className="w-4 h-4" />
             </div>
             <div className="leading-tight min-w-0">
@@ -886,123 +1177,89 @@ export function CustomizationStudio() {
         </div>
 
         <div className="flex items-center gap-3">
+          <div className="hidden sm:block text-right" aria-live="polite">
+            <p className={`text-[10px] font-semibold ${isDirty ? 'text-amber-700' : 'text-slate-500'}`}>
+              {isDirty ? 'Unsaved changes' : lastSavedAt ? 'Saved to your account' : isAuthenticated ? 'Ready to save' : 'Guest session'}
+            </p>
+          </div>
+          {!user && <button type="button" onClick={requestSignInForDesigns} className="rounded-lg px-2 py-2 text-sm font-bold text-blue-800 underline underline-offset-2 hover:bg-blue-50">Sign in</button>}
           {/* Price card */}
           <div className="hidden md:flex flex-col items-end pr-4 border-r border-slate-200">
             <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Estimated Total</p>
             <p className="text-base font-black text-slate-900 leading-none">{formatPeso(Number(totalPrice))}</p>
           </div>
-          {user ? (
-            <Button
-              disabled={checkoutBlocked}
-              title={checkoutBlocked ? 'Fix the print-quality errors before adding to cart' : undefined}
-              className={`rounded-full px-6 font-bold shadow-lg transition-all ${
-                checkoutBlocked
-                  ? 'bg-slate-300 cursor-not-allowed shadow-none'
-                  : justAdded
-                  ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'
-                  : 'bg-blue-600 hover:bg-blue-700 shadow-blue-200 hover:scale-105'
-              }`}
-              onClick={() => {
-                if (checkoutBlocked) {
-                  addToast('Fix the print-quality errors first.', 'error');
-                  return;
-                }
-                // Capture the rendered design before it leaves the canvas.
-                // We snapshot to a PNG data URL so production can see exactly
-                // what the customer saw — and we serialize the design state
-                // so the order can be re-rendered or re-printed later.
-                let previewImage: string | undefined;
-                try {
-                  const canvas = document.querySelector(
-                    'canvas',
-                  ) as HTMLCanvasElement | null;
-                  if (canvas) {
-                    // 0.85 quality keeps the PNG below ~150 KB at canvas size.
-                    previewImage = canvas.toDataURL('image/png');
-                  }
-                } catch (err) {
-                  console.warn('Failed to snapshot design canvas:', err);
-                }
-
-                const isCustomized =
-                  designElements.length > 0 ||
-                  !!customization.text ||
-                  !!customization.image ||
-                  (customization.productColor &&
-                    customization.productColor.toLowerCase() !== '#ffffff');
-
-                const enrichedCustomization = {
-                  ...customization,
-                  isCustomized,
-                  previewImage,
-                  designConfig: {
-                    baseColor: customization.productColor,
-                    designElements,
-                    snapshotAt: new Date().toISOString(),
-                  },
-                };
-
-                addItem({ ...product, price: unitPrice }, { ...enrichedCustomization, ...pricingCustomization }, quantity);
-                addToast(
-                  isCustomized
-                    ? 'Custom design saved & added to cart!'
-                    : 'Added to cart!',
-                  'success',
-                );
-                setJustAdded(true);
-                setTimeout(() => setJustAdded(false), 2000);
-              }}
-            >
-              {checkoutBlocked
-                ? '⚠ Fix issues to continue'
-                : justAdded
-                ? '✓ Saved!'
-                : 'Add to Cart'}
-            </Button>
-          ) : (
-            <Link to="/login">
-              <Button className="rounded-full px-6 font-bold shadow-lg shadow-orange-200 bg-orange-500 hover:bg-orange-600 hover:scale-105">
-                <LogIn className="w-4 h-4 mr-2" />
-                Login to Order
-              </Button>
-            </Link>
-          )}
+          <Button
+            disabled={Boolean(user) && checkoutBlocked}
+            title={qualityCheckLoading ? 'Checking artwork resolution' : checkoutBlocked ? 'Review the print-quality errors before adding to cart' : undefined}
+            className="rounded-full px-6 font-bold shadow-lg"
+            onClick={handleAddToCart}
+          >
+            {qualityCheckLoading ? 'Checking artwork…' : justAdded ? '✓ Added to cart' : 'Add to cart'}
+          </Button>
         </div>
       </div>
 
       {/* Guest banner — only shown when NOT signed in. Friendly nudge that
           customization is free to try but ordering requires an account. */}
       {!user && (
-        <div className="bg-gradient-to-r from-amber-50 via-orange-50 to-rose-50 border-b border-amber-100 px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
-          <p className="text-xs font-medium text-amber-900 flex items-center gap-2">
-            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-400 text-white text-[10px] font-black">✨</span>
-            You're trying as a guest — design freely. <span className="hidden sm:inline">Sign in to save your design and place an order.</span>
+        <div className="studio-guest-banner border-b px-4 py-2" role="status">
+          <p className="mx-auto max-w-5xl text-xs font-medium">
+            Guest session · Design freely. Sign in is only needed to save, order, or use AI.
           </p>
-          <Link
-            to="/login"
-            className="text-[11px] font-bold text-amber-900 underline underline-offset-2 hover:text-amber-700 whitespace-nowrap"
-          >
-            Sign in / Create account →
-          </Link>
         </div>
       )}
+
+      <nav className="studio-stepper-wrap border-b bg-white px-4 py-2" aria-label="Customization steps">
+        <ol className="studio-stepper mx-auto flex max-w-3xl items-center justify-center gap-2 sm:gap-4">
+          {([
+            { id: 'create' as const, label: 'Create', helper: 'Add your design' },
+            { id: 'review' as const, label: 'Review', helper: 'Check print quality' },
+            { id: 'cart' as const, label: 'Add to cart', helper: 'Choose quantity and order' },
+          ]).map((step, index) => {
+            const active = activeStudioStep === step.id;
+            const complete = index === 0 ? activeStudioStep !== 'create' : index === 1 ? activeStudioStep === 'cart' : justAdded;
+            return (
+              <li key={step.id} className="studio-stepper__item">
+                <button
+                  type="button"
+                  aria-current={active ? 'step' : undefined}
+                  aria-label={`${step.label}: ${step.helper}`}
+                  onClick={() => {
+                    setActiveStudioStep(step.id);
+                    setLayersOpen(false);
+                    setMobileSheetOpen(true);
+                  }}
+                  className={`studio-stepper__button ${active ? 'is-active' : ''} ${complete ? 'is-complete' : ''}`}
+                >
+                  <span className="studio-stepper__number">{complete && !active ? '✓' : index + 1}</span>
+                  <span className="studio-stepper__copy">
+                    <span className="studio-stepper__label">{step.label}</span>
+                    <span className="studio-stepper__helper">{step.helper}</span>
+                  </span>
+                </button>
+                {index < 2 && <span className="studio-stepper__connector" aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
 
       <div className="flex-1 flex overflow-hidden relative">
         {/* Left Toolbar — icon tabs with active highlight + indicator bar.
             Hidden on mobile (<md); replaced by bottom tab bar at end of file. */}
-        <div className="hidden md:flex w-20 bg-gradient-to-b from-white via-slate-50/70 to-white border-r border-slate-200 flex-col items-center py-5 gap-1 z-20">
+        {activeStudioStep === 'create' && <div className="hidden md:flex w-20 bg-gradient-to-b from-white via-slate-50/70 to-white border-r border-slate-200 flex-col items-center py-5 gap-1 z-20">
           {([
-            { key: 'text' as const, Icon: Type, label: 'Text', tint: 'from-blue-500 to-indigo-600' },
-            { key: 'image' as const, Icon: ImageIcon, label: 'Image', tint: 'from-violet-500 to-fuchsia-600' },
-            { key: 'ai' as const, Icon: Wand2, label: 'AI', tint: 'from-fuchsia-500 to-pink-600' },
-            { key: 'options' as const, Icon: Settings2, label: 'Options', tint: 'from-slate-500 to-slate-700' },
-          ]).map(({ key, Icon, label, tint }) => {
+            { key: 'text' as const, Icon: Type, label: 'Design' },
+            { key: 'image' as const, Icon: ImageIcon, label: 'Artwork' },
+            { key: 'ai' as const, Icon: Wand2, label: 'AI tools' },
+            { key: 'options' as const, Icon: Settings2, label: 'Product' },
+          ]).map(({ key, Icon, label }) => {
             const active = activeSidebarTab === key;
             return (
               <button
                 key={key}
                 onClick={() => setActiveSidebarTab(key)}
-                className={`relative w-full flex flex-col items-center gap-1.5 py-3 group transition-colors ${
+                className={`studio-sidebar-tab relative w-full flex flex-col items-center gap-1.5 py-3 group transition-colors ${
                   active ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'
                 }`}
                 title={label}
@@ -1013,28 +1270,28 @@ export function CustomizationStudio() {
                 <span
                   className={`absolute left-0 top-1/2 -translate-y-1/2 w-1 rounded-r-full transition-all ${
                     active
-                      ? `h-9 bg-gradient-to-b ${tint} shadow-sm`
+                      ? 'h-9 bg-blue-700 shadow-sm'
                       : 'h-0 bg-transparent group-hover:h-4 group-hover:bg-slate-300'
                   }`}
                 />
                 <div
                   className={`p-2.5 rounded-2xl transition-all ${
                     active
-                      ? `bg-gradient-to-br ${tint} text-white shadow-lg shadow-blue-200/50 scale-110`
+                      ? 'bg-blue-700 text-white shadow-sm scale-110'
                       : 'bg-transparent group-hover:bg-white group-hover:shadow-sm'
                   }`}
                 >
                   <Icon className="w-5 h-5" />
                 </div>
-                <span className={`text-[10px] font-bold uppercase tracking-wide transition-colors ${
-                  active ? 'text-slate-900' : 'text-slate-400 group-hover:text-slate-700'
+                <span className={`studio-sidebar-tab-label text-[10px] font-bold uppercase tracking-wide transition-colors ${
+                  active ? 'text-slate-900' : 'text-slate-700 group-hover:text-slate-900'
                 }`}>
                   {label}
                 </span>
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* Sidebar Controls.
             Desktop: always visible at w-80 on the left.
@@ -1067,14 +1324,104 @@ export function CustomizationStudio() {
               ×
             </button>
           </div>
-          {activeSidebarTab === 'text' && (
+          {activeStudioStep === 'create' && (
+            <StudioCard className="studio-step-helper mb-4 p-3 shadow-none" aria-label="Create step guidance">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                {activeSidebarTab === 'text' ? 'Design your product' : activeSidebarTab === 'image' ? 'Add artwork' : activeSidebarTab === 'ai' ? 'AI design tools' : 'Product options'}
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                {activeSidebarTab === 'text' ? 'Start with a template or add text, then adjust it on the product preview.' : activeSidebarTab === 'image' ? 'Upload or choose artwork and check that it is ready to print.' : activeSidebarTab === 'ai' ? 'Create an AI design when you are ready. Sign-in is requested only when you start using AI.' : 'Choose product colors, materials, print options, and quantity.'}
+              </p>
+            </StudioCard>
+          )}
+          {activeStudioStep === 'review' && (
+            <section className="studio-step-panel space-y-4" aria-labelledby="studio-review-title">
+              <div>
+                <h2 id="studio-review-title" className="text-lg font-bold text-slate-900">Review your design</h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">Check the artwork and print readiness before continuing. Select a layer on the preview to make adjustments.</p>
+              </div>
+              {designElements.length > 0 ? (
+                <DesignQualityPanel issues={qualityIssues} hasDesign={designElements.some((element) => !element.hidden)} checking={qualityCheckLoading} />
+              ) : (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">No design layers yet. You can still order a plain product, or return to Create to add artwork.</div>
+              )}
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm text-slate-600">Design elements</span>
+                  <strong className="text-sm text-slate-900">{designElements.length}</strong>
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                  <span className="text-sm text-slate-600">Estimated total</span>
+                  <strong className="text-base text-slate-900">{formatPeso(Number(totalPrice))}</strong>
+                </div>
+              </div>
+              <button type="button" onClick={() => { setActiveStudioStep('cart'); setLayersOpen(false); }} className="studio-step-primary w-full">Continue to Add to cart</button>
+              <button type="button" onClick={() => { setActiveStudioStep('create'); setActiveSidebarTab('image'); }} className="studio-step-secondary w-full">Back to Create</button>
+            </section>
+          )}
+          {activeStudioStep === 'cart' && (
+            <section className="studio-step-panel space-y-4" aria-labelledby="studio-cart-title">
+              <div>
+                <h2 id="studio-cart-title" className="text-lg font-bold text-slate-900">Add to cart</h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-600">Confirm the quantity and estimated total. Your custom preview will be included with the cart item.</p>
+              </div>
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">{product?.name || 'Custom product'}</h3>
+                    <p className="mt-1 text-xs text-slate-500">{product?.category || 'Product'} · Customized preview</p>
+                  </div>
+                  <strong className="text-sm text-slate-900">{formatPeso(Number(totalPrice))}</strong>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <label htmlFor="studio-order-quantity" className="text-sm font-medium text-slate-700">Quantity</label>
+                  <div className="flex items-center gap-2">
+                    <button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))} className="studio-quantity-button" aria-label="Decrease quantity">−</button>
+                    <input id="studio-order-quantity" type="number" min="1" value={quantity} onChange={(event) => setQuantity(Math.max(1, Number(event.target.value)))} className="studio-quantity-input" />
+                    <button type="button" onClick={() => setQuantity(quantity + 1)} className="studio-quantity-button" aria-label="Increase quantity">+</button>
+                  </div>
+                </div>
+              </div>
+              {checkoutBlocked && <p className="rounded-lg bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">Some artwork needs attention before it can be ordered. Review the print checks to continue.</p>}
+              <button type="button" onClick={handleAddToCart} disabled={Boolean(user) && checkoutBlocked} className="studio-step-primary w-full">
+                {!user ? 'Sign in to place order' : justAdded ? 'Added to cart' : 'Add to cart'}
+              </button>
+              <button type="button" onClick={() => { setActiveStudioStep('review'); setLayersOpen(false); }} className="studio-step-secondary w-full">Back to Review</button>
+            </section>
+          )}
+          {activeStudioStep === 'create' && activeSidebarTab === 'text' && (
             <div className="space-y-4 animate-in fade-in slide-in-from-left-2 duration-300">
+              <div className="studio-starter-actions rounded-2xl border border-slate-200 bg-white p-3">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-slate-600">Start designing</p>
+                <div className="grid grid-cols-3 gap-2">
+                  <button type="button" onClick={() => { setActiveDesignElement('text_1'); document.getElementById('studio-design-text')?.focus(); }} className="studio-starter-action">+ Add text</button>
+                  <button type="button" onClick={() => setActiveSidebarTab('image')} className="studio-starter-action">Upload artwork</button>
+                  <button type="button" onClick={() => document.getElementById('studio-design-templates')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="studio-starter-action">Browse templates</button>
+                </div>
+              </div>
               {/* Design Templates — one-click presets that wire font + color
                   + stroke + shadow + product color in a single bundle.
                   Lives at the top of the Text tab as the "I don't know where
                   to start" entry point. */}
-              <TemplatesPanel
-                onApply={(t) => {
+              <div id="studio-design-templates"><TemplatesPanel
+                activeTemplateId={activeTemplateId}
+                activePreview={{
+                  text: customization.text,
+                  color: customization.color,
+                  font: customization.font,
+                  textScale: customization.textScale,
+                  textLetterSpacing: customization.textLetterSpacing,
+                  productColor: customization.productColor,
+                  textStroke: customization.textStroke,
+                  textStrokeColor: customization.textStrokeColor,
+                  textShadowColor: customization.textShadowColor,
+                  image: customization.image,
+                  textPosition: customization.textPosition,
+                  imagePosition: customization.imagePosition,
+                }}
+                productName={product?.name || ''}
+                onApply={(t, templateId) => {
+                  setActiveTemplateId(templateId);
                   setCustomization((prev) => ({ ...prev, ...t }));
                   setActiveDesignElement('text_1');
                   if (t.color) rememberColor(t.color);
@@ -1082,10 +1429,12 @@ export function CustomizationStudio() {
                   addToast('Template applied!', 'success');
                 }}
               />
+              </div>
 
               <div>
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-3 block">Your Message</label>
                 <Textarea
+                  id="studio-design-text"
                   placeholder="Type something amazing..."
                   value={customization.text}
                   onChange={(e) => {
@@ -1120,6 +1469,40 @@ export function CustomizationStudio() {
                     }}
                     className="w-full h-10 border border-slate-200 rounded-lg px-3 text-sm focus:ring-2 focus:ring-blue-500/20"
                   />
+                </div>
+              </div>
+
+              {/* Weight + italic toggle — new. Without these, every text layer
+                  rendered 'bold' regardless of font, which flattened Playfair
+                  and the script faces. */}
+              <div>
+                <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-2 block">Weight & style</label>
+                <div className="flex items-stretch gap-2">
+                  <div className="flex-1 flex items-stretch rounded-lg border border-slate-200 overflow-hidden" role="group" aria-label="Font weight">
+                    {(['normal','bold','black'] as const).map((weight) => {
+                      const active = (customization.textWeight ?? 'bold') === weight;
+                      return (
+                        <button
+                          key={weight}
+                          type="button"
+                          onClick={() => { setCustomization({ ...customization, textWeight: weight }); setActiveDesignElement('text_1'); }}
+                          aria-pressed={active}
+                          className={`flex-1 px-2 py-2 text-[11px] font-bold transition-colors ${active ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}
+                        >
+                          {weight === 'normal' ? 'Rg' : weight === 'bold' ? 'Bd' : 'Blk'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => { setCustomization({ ...customization, textItalic: !customization.textItalic }); setActiveDesignElement('text_1'); }}
+                    aria-pressed={!!customization.textItalic}
+                    title="Italic"
+                    className={`px-3 rounded-lg border italic text-sm font-bold transition-colors ${customization.textItalic ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}
+                  >
+                    I
+                  </button>
                 </div>
               </div>
 
@@ -1181,6 +1564,11 @@ export function CustomizationStudio() {
                 </div>
               </div>
 
+              <details className="rounded-xl border border-slate-200 bg-white">
+                <summary className="cursor-pointer list-none px-3 py-3 text-xs font-bold text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">
+                  Fine-tune position and text effects
+                </summary>
+                <div className="space-y-4 border-t border-slate-100 p-3">
               <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-4 block">Positioning</label>
                 <div className="space-y-4">
@@ -1384,15 +1772,17 @@ export function CustomizationStudio() {
                   </div>
                 </div>
               )}
+                </div>
+              </details>
             </div>
           )}
 
-          {activeSidebarTab === 'image' && (
+          {activeStudioStep === 'create' && activeSidebarTab === 'image' && (
             <div className="space-y-4 animate-in fade-in slide-in-from-left-2 duration-300">
               {/* Print-quality panel — always visible on the image tab so the
                   customer knows immediately if their upload is too small.
                   When the design is clean we show a green "Print-ready" tile. */}
-              <DesignQualityPanel issues={qualityIssues} />
+              <DesignQualityPanel issues={qualityIssues} hasDesign={designElements.some((element) => !element.hidden)} checking={qualityCheckLoading} />
 
               {/* Sticker-mode hint banner — sets the expectation that
                   uploaded/AI images get their backgrounds removed
@@ -1640,7 +2030,7 @@ export function CustomizationStudio() {
             </div>
           )}
 
-          {activeSidebarTab === 'ai' && (
+          {activeStudioStep === 'create' && activeSidebarTab === 'ai' && (
             <div className="animate-in fade-in slide-in-from-left-2 duration-300">
               <AIDesignAssistant
                 productCategory={product?.category}
@@ -1668,108 +2058,8 @@ export function CustomizationStudio() {
             </div>
           )}
 
-          {activeSidebarTab === 'options' && (
+          {activeStudioStep === 'create' && activeSidebarTab === 'options' && (
             <div className="space-y-4 animate-in fade-in slide-in-from-left-2 duration-300">
-              {/* Panel revision #2 — shirt-type variants. Only rendered when
-                  the inventory item exposes a shirtTypes array. Choosing one
-                  records it on the customization payload so production knows
-                  which silhouette to print. */}
-              {Array.isArray(product?.shirtTypes) && product.shirtTypes.length > 0 && (
-                <div>
-                  <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">Shirt Type</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {product.shirtTypes.map((t: any) => (
-                      <button
-                        key={t.code}
-                        onClick={() => setCustomization({ ...customization, shirtType: t.code })}
-                        className={`p-3 rounded-xl text-sm font-bold transition-all border-2 text-left ${
-                          customization.shirtType === t.code
-                            ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-200'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400'
-                        }`}
-                      >
-                        <div className="font-bold">{t.label || t.code}</div>
-                        {t.priceModifier ? (
-                          <div className={`text-xs mt-0.5 ${customization.shirtType === t.code ? 'text-blue-100' : 'text-slate-500'}`}>
-                            +₱{t.priceModifier}
-                          </div>
-                        ) : null}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Fabric selector — only renders when the product offers fabric
-                  variants (any wearable item seeded by seedFabrics.js). The
-                  chosen fabric's `material` flows into ProductCustomizer3D
-                  which re-tunes the mesh roughness / weave / sheen so the
-                  customer literally sees the fabric they're paying for. */}
-              {Array.isArray(product?.fabrics) && product.fabrics.length > 0 && (
-                <div>
-                  <div className="flex items-baseline justify-between mb-3">
-                    <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Fabric</label>
-                    <span className="text-[10px] text-slate-400 font-medium">Texture updates live</span>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2">
-                    {product.fabrics.map((f: any) => {
-                      const active = customization.fabric === f.code;
-                      return (
-                        <button
-                          key={f.code}
-                          onClick={() => {
-                            // Picking a fabric updates productCategory + valid printing
-                            // method together so the picker downstream is always coherent.
-                            const fabricCode = (f.code || '').toLowerCase();
-                            const isPoly = fabricCode === 'polyester' || fabricCode === 'poly';
-                            const isCotton = fabricCode === 'cotton';
-                            const cat = isPoly ? 'polyester_wearable'
-                              : isCotton ? 'cotton_shirt'
-                              : customization.productCategory;
-                            // Cotton has no sublimation option → snap to DTF when switching.
-                            const method = (cat === 'cotton_shirt' && customization.printingMethod === 'sublimation') ? 'dtf' : customization.printingMethod;
-                            setCustomization({ ...customization, fabric: f.code, productCategory: cat as any, printingMethod: method });
-                          }}
-                          className={`p-3 rounded-xl text-left transition-all border-2 flex items-start gap-3 ${
-                            active
-                              ? 'bg-gradient-to-br from-blue-600 to-indigo-600 border-blue-600 text-white shadow-lg shadow-blue-200/60'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400'
-                          }`}
-                        >
-                          {/* Tiny swatch — a CSS-only preview of the fabric so
-                              the picker is recognizable even before the 3D
-                              redraws. The full material lives in the model. */}
-                          <span
-                            className={`mt-0.5 w-9 h-9 rounded-lg flex-shrink-0 border ${active ? 'border-white/50' : 'border-slate-200'}`}
-                            style={{ background: fabricSwatchCss(f.material || f.code) }}
-                            aria-hidden
-                          />
-                          <span className="flex-1 min-w-0">
-                            <span className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-bold">{f.label || f.code}</span>
-                              {f.priceModifier ? (
-                                <span className={`text-xs font-bold ${active ? 'text-blue-100' : 'text-slate-500'}`}>
-                                  +₱{f.priceModifier}
-                                </span>
-                              ) : (
-                                <span className={`text-[10px] font-bold uppercase tracking-wider ${active ? 'text-blue-100' : 'text-emerald-600'}`}>
-                                  Included
-                                </span>
-                              )}
-                            </span>
-                            {f.description && (
-                              <span className={`block text-xs mt-0.5 ${active ? 'text-blue-100/90' : 'text-slate-500'}`}>
-                                {f.description}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               <div>
                 <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">Product Color</label>
                 <div className="grid grid-cols-4 gap-2">
@@ -1835,6 +2125,95 @@ export function CustomizationStudio() {
                 )}
               </div>
 
+              {/* Material finish — matte / satin / glossy / textured.
+                  Moved out of the removed floating Customize panel so this
+                  sidebar is the single place to shape the product. */}
+              <div>
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">Material finish</label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(Object.keys(MATERIAL_FINISHES) as MaterialFinish[]).map((k) => (
+                    <button
+                      key={k}
+                      onClick={() => setAppearanceSettings({ ...appearanceSettings, finish: k })}
+                      className={`flex flex-col items-center gap-1 px-1 py-2 rounded-xl border-2 transition-all ${
+                        appearanceSettings.finish === k
+                          ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                      title={MATERIAL_FINISHES[k].label}
+                    >
+                      <span
+                        className={`w-5 h-5 rounded-full ${
+                          k === 'matte' ? 'bg-slate-300' :
+                          k === 'satin' ? 'bg-gradient-to-br from-slate-200 to-slate-400' :
+                          k === 'glossy' ? 'bg-gradient-to-br from-white to-slate-400 shadow-inner' :
+                          'bg-[repeating-conic-gradient(from_0deg,_#cbd5e1_0deg_10deg,_#94a3b8_10deg_20deg)]'
+                        }`}
+                      />
+                      <span className="text-[10px] font-bold text-slate-700">{MATERIAL_FINISHES[k].label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Pattern overlay — the one thing the removed Customize panel
+                  did that nothing else covered. Live-previews through
+                  `appearanceSettings.pattern` on the 3D canvas. */}
+              <div>
+                <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">Pattern</label>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(Object.keys(PATTERN_LABELS) as PatternKind[]).map((k) => (
+                    <button
+                      key={k}
+                      onClick={() => setAppearanceSettings({ ...appearanceSettings, pattern: k })}
+                      className="flex flex-col items-center gap-0.5"
+                      title={PATTERN_LABELS[k]}
+                    >
+                      <PatternThumbnail
+                        kind={k}
+                        base={customization.productColor || '#ffffff'}
+                        accent={appearanceSettings.patternAccent || '#000000'}
+                        selected={appearanceSettings.pattern === k}
+                      />
+                      <span
+                        className={`text-[9px] font-semibold ${
+                          appearanceSettings.pattern === k ? 'text-blue-600' : 'text-slate-500'
+                        }`}
+                      >
+                        {k === 'none' ? 'Solid' : k === 'stripes-h' ? 'Horiz' : k === 'stripes-v' ? 'Vert' : k.charAt(0).toUpperCase() + k.slice(1)}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                {appearanceSettings.pattern !== 'none' && (
+                  <div className="mt-3 pt-3 border-t border-slate-100">
+                    <p className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">Accent color</p>
+                    <div className="flex gap-1.5 flex-wrap items-center">
+                      {['#000000', '#ffffff', '#1e3a5f', '#dc2626', '#2563eb', '#16a34a'].map((hex) => (
+                        <button
+                          key={hex}
+                          onClick={() => setAppearanceSettings({ ...appearanceSettings, patternAccent: hex })}
+                          className={`w-7 h-7 rounded-lg transition-transform ${
+                            appearanceSettings.patternAccent.toLowerCase() === hex.toLowerCase()
+                              ? 'ring-2 ring-blue-600 ring-offset-1 scale-110'
+                              : 'ring-1 ring-slate-200 hover:scale-110'
+                          }`}
+                          style={{ backgroundColor: hex }}
+                          title={hex}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={appearanceSettings.patternAccent || '#000000'}
+                        onChange={(e) => setAppearanceSettings({ ...appearanceSettings, patternAccent: e.target.value })}
+                        className="w-7 h-7 rounded cursor-pointer border border-slate-200"
+                        title="Custom accent"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <div className="flex items-center justify-between mb-3">
                   <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Product Size</label>
@@ -1864,6 +2243,145 @@ export function CustomizationStudio() {
                   ))}
                 </div>
               </div>
+
+              {/* Fabric selector — only renders when the product offers fabric
+                  variants (any wearable item seeded by seedFabrics.js). The
+                  chosen fabric's `material` flows into ProductCustomizer3D
+                  which re-tunes the mesh roughness / weave / sheen so the
+                  customer literally sees the fabric they're paying for. */}
+              {Array.isArray(product?.fabrics) && product.fabrics.length > 0 && (
+                <div>
+                  <div className="flex items-baseline justify-between mb-3">
+                    <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Fabric</label>
+                    <span className="text-[10px] text-slate-400 font-medium">Texture updates live</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {product.fabrics.map((f: any) => {
+                      const active = customization.fabric === f.code;
+                      return (
+                        <button
+                          key={f.code}
+                          onClick={() => {
+                            // Picking a fabric updates productCategory + valid printing
+                            // method together so the picker downstream is always coherent.
+                            const fabricCode = (f.code || '').toLowerCase();
+                            const isPoly = fabricCode === 'polyester' || fabricCode === 'poly';
+                            const isCotton = fabricCode === 'cotton';
+                            const cat = isPoly ? 'polyester_wearable'
+                              : isCotton ? 'cotton_shirt'
+                              : customization.productCategory;
+                            // Cotton has no sublimation option → snap to DTF when switching.
+                            const method = (cat === 'cotton_shirt' && customization.printingMethod === 'sublimation') ? 'dtf' : customization.printingMethod;
+                            setCustomization({ ...customization, fabric: f.code, productCategory: cat as any, printingMethod: method });
+                          }}
+                          className={`min-w-0 rounded-xl text-left transition-all border-2 p-2 ${
+                            active
+                              ? 'bg-blue-50 border-blue-700 text-slate-900 ring-2 ring-blue-100'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400'
+                          }`}
+                        >
+                          {/* Tiny swatch — a CSS-only preview of the fabric so
+                              the picker is recognizable even before the 3D
+                              redraws. The full material lives in the model. */}
+                          <span
+                            className="mb-2 block h-12 w-full rounded-lg border border-slate-300 shadow-inner"
+                            style={{ background: fabricSwatchCss(f.material || f.code) }}
+                            aria-hidden
+                          />
+                          <span className="flex-1 min-w-0">
+                            <span className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-bold">{f.label || f.code}</span>
+                              {f.priceModifier ? (
+                                <span className={`text-xs font-bold ${active ? 'text-blue-100' : 'text-slate-500'}`}>
+                                  +₱{f.priceModifier}
+                                </span>
+                              ) : (
+                                <span className={`text-[10px] font-bold uppercase tracking-wider ${active ? 'text-blue-100' : 'text-emerald-600'}`}>
+                                  Included
+                                </span>
+                              )}
+                            </span>
+                            {f.description && (
+                              <span className={`block text-xs mt-0.5 ${active ? 'text-blue-100/90' : 'text-slate-500'}`}>
+                                {f.description}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-slate-100">
+                <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-3 block">Order Quantity</label>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                    className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+                  >
+                    -
+                  </button>
+                  <input
+                    type="number"
+                    min="1"
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
+                    className="flex-1 h-10 border border-slate-200 rounded-xl text-center font-bold text-slate-700"
+                  />
+                  <button
+                    onClick={() => setQuantity(quantity + 1)}
+                    className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <section className="studio-price-breakdown rounded-xl border border-slate-200 bg-white p-3" aria-label="Live price breakdown">
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-slate-700">Live price</h3>
+                  <span className="text-[11px] text-slate-500">{quantity} {quantity === 1 ? 'item' : 'items'}</span>
+                </div>
+                <dl className="space-y-1.5 text-xs">
+                  <div className="flex justify-between gap-3"><dt className="text-slate-600">Base</dt><dd className="font-semibold text-slate-800">{formatPeso(baseSubtotal)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-600">Fabric</dt><dd className="font-semibold text-slate-800">{formatPeso(fabricSubtotal)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt className="text-slate-600">Extras <span className="text-slate-500">(print / variant)</span></dt><dd className="font-semibold text-slate-800">{formatPeso(extrasSubtotal)}</dd></div>
+                  <div className="flex justify-between gap-3" title="₱65 for the first visible design layer, then ₱35 per additional visible layer, per item"><dt className="text-slate-600">Design fee <span className="text-slate-500">({designLayerPricing.totalCount} layer{designLayerPricing.totalCount === 1 ? '' : 's'})</span></dt><dd className="font-semibold text-slate-800">{formatPeso(designSubtotal)}</dd></div>
+                  <div className="mt-2 flex justify-between gap-3 border-t border-slate-200 pt-2 text-sm"><dt className="font-bold text-slate-900">Total</dt><dd className="font-black text-slate-950">{formatPeso(Number(totalPrice))}</dd></div>
+                </dl>
+              </section>
+
+              {/* Panel revision #2 — shirt-type variants. Only rendered when
+                  the inventory item exposes a shirtTypes array. Choosing one
+                  records it on the customization payload so production knows
+                  which silhouette to print. */}
+              {Array.isArray(product?.shirtTypes) && product.shirtTypes.length > 0 && (
+                <div>
+                  <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">Shirt Type</label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {product.shirtTypes.map((t: any) => (
+                      <button
+                        key={t.code}
+                        onClick={() => setCustomization({ ...customization, shirtType: t.code })}
+                        className={`p-3 rounded-xl text-sm font-bold transition-all border-2 text-left ${
+                          customization.shirtType === t.code
+                            ? 'bg-blue-600 border-blue-600 text-white shadow-lg shadow-blue-200'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-blue-400'
+                        }`}
+                      >
+                        <div className="font-bold">{t.label || t.code}</div>
+                        {t.priceModifier ? (
+                          <div className={`text-xs mt-0.5 ${customization.shirtType === t.code ? 'text-blue-100' : 'text-slate-500'}`}>
+                            +₱{t.priceModifier}
+                          </div>
+                        ) : null}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div>
                 <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-3 block">Print Placement</label>
@@ -1980,30 +2498,6 @@ export function CustomizationStudio() {
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-100">
-                <label className="text-[11px] font-bold text-slate-600 uppercase tracking-wider mb-3 block">Order Quantity</label>
-                <div className="flex items-center gap-3">
-                  <button
-                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                    className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
-                  >
-                    -
-                  </button>
-                  <input
-                    type="number"
-                    min="1"
-                    value={quantity}
-                    onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                    className="flex-1 h-10 border border-slate-200 rounded-xl text-center font-bold text-slate-700"
-                  />
-                  <button
-                    onClick={() => setQuantity(quantity + 1)}
-                    className="w-10 h-10 rounded-xl border border-slate-200 flex items-center justify-center text-slate-600 hover:bg-slate-50"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
             </div>
           )}
         </div>
@@ -2012,70 +2506,19 @@ export function CustomizationStudio() {
             mobile tab bar; constrained next to sidebar on md+. */}
         <div
           ref={studioContainerRef}
-          className="flex-1 relative flex items-center justify-center p-4 md:p-8 pb-20 md:pb-8 overflow-hidden bg-slate-900"
+          className="studio-preview-stage flex-1 relative flex items-center justify-center p-3 md:p-5 pb-16 md:pb-5 overflow-hidden"
         >
-          {/* ─── Studio backdrop ─────────────────────────────────────────
-              Three layers stacked behind the 3D canvas to mimic a real
-              photo-studio cyc wall: deep gradient floor, vibrant aurora
-              mesh in the upper half, then a soft spotlight + grid texture
-              on top. All pointer-events: none so 3D orbit / decal clicks
-              go through cleanly.
-          ─────────────────────────────────────────────────────────────── */}
-          {/* Layer 1 — base mesh gradient (no animation, the lighting). */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background: `
-                radial-gradient(ellipse 80% 60% at 20% 0%,  rgba(59, 130, 246, 0.55), transparent 60%),
-                radial-gradient(ellipse 70% 60% at 80% 5%,  rgba(217, 70, 239, 0.45), transparent 60%),
-                radial-gradient(ellipse 90% 70% at 50% 100%, rgba(99, 102, 241, 0.45), transparent 65%),
-                linear-gradient(180deg, #0f172a 0%, #1e1b4b 55%, #0f172a 100%)
-              `,
-            }}
-          />
-          {/* Layer 2 — animated aurora blobs that pulse in/out slowly. */}
-          <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            <div className="absolute -top-24 left-1/4 w-[520px] h-[520px] rounded-full bg-fuchsia-500/40 blur-[120px] animate-pulse-slow" />
-            <div className="absolute top-1/3 -right-16 w-[480px] h-[480px] rounded-full bg-blue-500/45 blur-[120px] animate-pulse-slow" style={{ animationDelay: '2s' }} />
-            <div className="absolute -bottom-20 left-1/3 w-[560px] h-[560px] rounded-full bg-indigo-500/40 blur-[120px] animate-pulse-slow" style={{ animationDelay: '4s' }} />
-            <div className="absolute top-10 right-1/3 w-[260px] h-[260px] rounded-full bg-cyan-400/30 blur-[100px] animate-pulse-slow" style={{ animationDelay: '6s' }} />
-          </div>
-          {/* Layer 3 — subtle dot grid texture for depth. */}
-          <div
-            className="pointer-events-none absolute inset-0 opacity-[0.18] mix-blend-screen"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at center, rgba(255,255,255,0.9) 1px, transparent 1.5px)',
-              backgroundSize: '28px 28px',
-              maskImage: 'radial-gradient(ellipse at center, rgba(0,0,0,0.9) 25%, rgba(0,0,0,0) 80%)',
-              WebkitMaskImage: 'radial-gradient(ellipse at center, rgba(0,0,0,0.9) 25%, rgba(0,0,0,0) 80%)',
-            }}
-          />
-          {/* Layer 4 — centre spotlight that lifts the product visually. */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(ellipse 50% 55% at 50% 45%, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.06) 35%, rgba(255,255,255,0) 65%)',
-            }}
-          />
-          {/* Floor shadow — anchors the product to the ground plane. */}
-          <div
-            className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[12%] w-[60%] max-w-[600px] h-14 rounded-[100%] bg-black/40 blur-2xl"
-            aria-hidden="true"
-          />
-
+          {/* Flat neutral backdrop keeps white and colored products easy to see. */}
           {/* Pro Studio floating toolbar — environment, camera, showcase,
               history, save, layers, fullscreen. Lives on top of the 3D scene. */}
-          {isPreview3D && (
-            <ProStudioToolbar
+          <ProStudioToolbar
               environment={environment}
               setEnvironment={setEnvironment}
               cameraPreset={cameraPreset}
               // Clicking the same preset twice toggles back to free orbit —
               // intuitive way to release the camera without an explicit
               // "Free orbit" entry being the only way out.
-              setCameraPreset={(c) => setCameraPreset(c === cameraPreset ? null : c)}
+              setCameraPreset={setCameraPreset}
               autoRotate={autoRotate}
               setAutoRotate={setAutoRotate}
               isFullscreen={isFullscreen}
@@ -2085,19 +2528,54 @@ export function CustomizationStudio() {
               onUndo={handleUndo}
               onRedo={handleRedo}
               onSave={handleSave}
+              isAuthenticated={isAuthenticated}
+              onSignIn={requestSignInForDesigns}
               onLoad={handleLoad}
-              savedSnapshots={savedSnapshots}
+              savedSnapshots={isAuthenticated ? savedSnapshots : []}
+              savedDesignsLoading={savedDesignsLoading}
               onDeleteSaved={handleDeleteSaved}
-              layersOpen={layersOpen}
-              setLayersOpen={setLayersOpen}
+              layersOpen={layersOpen && designElements.length > 0}
+              setLayersOpen={(open) => setLayersOpen(open && designElements.length > 0)}
               layerCount={designElements.length}
               onDownload={handleDownload}
               lastSavedAt={lastSavedAt}
+              zoom={zoom}
+              setZoom={setZoom}
+              isPreview3D={isPreview3D}
+              setIsPreview3D={setIsPreview3D}
+              onReset={() => setResetConfirmOpen(true)}
+              precisionMode={precisionMode}
+              setPrecisionMode={setPrecisionMode}
+              setProductView={setView}
+              onTryOnBody={async () => {
+                if (!isAuthenticated) { requestSignInForDesigns(); return; }
+                // Grab the LARGEST canvas on the page — a small text-helper
+                // canvas would otherwise produce a useless snapshot. Then wait
+                // two animation frames so the latest decal / color / lighting
+                // state is actually committed to the backbuffer before toDataURL.
+                try {
+                  const canvases = Array.from(document.querySelectorAll('canvas')) as HTMLCanvasElement[];
+                  const target = canvases.length
+                    ? canvases.reduce((biggest, c) => (c.width * c.height > biggest.width * biggest.height ? c : biggest))
+                    : null;
+                  if (target) {
+                    await new Promise((r) => requestAnimationFrame(r));
+                    await new Promise((r) => requestAnimationFrame(r));
+                    setMockupSnapshot(target.toDataURL('image/png'));
+                  }
+                } catch (err) {
+                  console.warn('Snapshot failed', err);
+                }
+                setMockupOpen(true);
+              }}
+              showAiTips={!!user}
+              onAiTips={() => setCritiqueOpen(true)}
+              onSnapshot={handleSnapshot}
+              onShare={handleShareSnapshot}
             />
-          )}
 
           {/* Layers panel — floats to the right when open */}
-          {isPreview3D && layersOpen && (
+          {layersOpen && designElements.length > 0 && (
             <LayersPanel
               elements={designElements}
               activeId={activeDesignElement}
@@ -2106,165 +2584,73 @@ export function CustomizationStudio() {
                 handleDesignChange(els);
               }}
               onClose={() => setLayersOpen(false)}
+              onRequestPlace={() => setPrecisionMode(true)}
+              printWidthInches={printSpec.printWidthInches}
+              view={view}
+              onViewChange={setView}
             />
           )}
 
-          {/* Canvas Tools Overlay — view toggle + rotation + zoom in one polished pill */}
-          <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center bg-white/90 backdrop-blur-md rounded-2xl border border-slate-200/70 shadow-xl z-20 overflow-hidden">
-            {/* 2D / 3D toggle as a segmented control */}
-            <div className="flex items-center p-1 m-1 bg-slate-100 rounded-xl">
-              <button
-                onClick={() => setIsPreview3D(true)}
-                aria-pressed={isPreview3D}
-                title="Show the product in 3D"
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  isPreview3D
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                <Box className="w-3.5 h-3.5" />
-                3D
-              </button>
-              <button
-                onClick={() => setIsPreview3D(false)}
-                aria-pressed={!isPreview3D}
-                title="Show a flat 2D design preview"
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                  !isPreview3D
-                    ? 'bg-white text-blue-600 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700'
-                }`}
-              >
-                2D
-              </button>
-            </div>
-
-            <div className="w-px h-6 bg-slate-200 mx-1" />
-
-            {/* Swap front/back */}
-            <button
-              onClick={() => setView(view === 'front' ? 'back' : 'front')}
-              className="flex items-center gap-1.5 px-3 py-2.5 mx-1 rounded-xl hover:bg-slate-100 transition-colors text-xs font-bold text-slate-700"
-              title={`Show ${view === 'front' ? 'back' : 'front'}`}
-            >
-              <RotateCw className="w-3.5 h-3.5" />
-              {view === 'front' ? 'Back' : 'Front'}
-            </button>
-
-            <div className="w-px h-6 bg-slate-200 mx-1" />
-
-            {/* Zoom */}
-            <div className="flex items-center gap-2 px-3 py-1 mr-1">
-              <ZoomIn className="w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="range"
-                min="50"
-                max="150"
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-24 h-1 accent-blue-600 cursor-pointer"
-              />
-              <span className="text-[11px] font-bold text-slate-700 w-9 text-right">{zoom}%</span>
-            </div>
-
-            <div className="w-px h-6 bg-slate-200 mx-1" />
-
-            {/* AI Tips — vision-based critique of the current design.
-                Only shown for signed-in users (the endpoint is auth-only). */}
-            {user && (
-              <button
-                onClick={() => setCritiqueOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-2.5 mx-1 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-purple-600 via-fuchsia-500 to-orange-500 hover:opacity-95 shadow-sm shadow-purple-500/20 transition"
-                title="Get AI tips on your design"
-              >
-                <Wand2 className="w-3.5 h-3.5" />
-                AI Tips
-              </button>
-            )}
-
-            {/* AI Lifestyle Preview — capture the canvas right now, then open
-                the mockup modal. Snapshot is taken at click-time so we get
-                the design as the customer just left it (not stale state). */}
-            {user && (
-              <button
-                onClick={() => {
-                  const canvas = document.querySelector('canvas') as HTMLCanvasElement | null;
-                  if (canvas) {
-                    try {
-                      setMockupSnapshot(canvas.toDataURL('image/png'));
-                    } catch (err) {
-                      console.warn('Snapshot failed', err);
-                    }
-                  }
-                  setMockupOpen(true);
-                }}
-                className="flex items-center gap-1.5 px-3 py-2.5 mx-1 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-fuchsia-500 to-pink-600 hover:opacity-95 shadow-sm shadow-pink-500/20 transition"
-                title="See your design as a real product photo"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                Lifestyle Preview
-              </button>
-            )}
-
-            {/* Snapshot — download a clean PNG of the current 3D scene. */}
-            <button
-              onClick={handleSnapshot}
-              className="flex items-center gap-1.5 px-3 py-2.5 mx-1 rounded-xl text-xs font-bold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 hover:border-blue-300 shadow-sm transition"
-              title="Download a high-resolution PNG of your design"
-            >
-              <Save className="w-3.5 h-3.5 text-blue-600" />
-              Snapshot
-            </button>
-
-            {/* Share — open native share or copy image to clipboard. */}
-            <button
-              onClick={handleShareSnapshot}
-              className="flex items-center gap-1.5 px-3 py-2.5 mx-1 rounded-xl text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:opacity-95 shadow-sm shadow-blue-500/20 transition"
-              title="Share your design"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              Share
-            </button>
+          <div className="studio-canvas-hint" role="note">
+            <strong>{precisionMode ? 'Place mode is on' : '3D product preview'}</strong>
+            <span>{precisionMode ? 'Click the product to anchor the selected layer. Open Layers for precise moves, size, and rotation.' : 'Select a layer and open Layers for precise controls. Drag its handles on the preview or turn on Place mode.'}</span>
           </div>
 
-          {/* Reset + Shortcuts — bottom-right floating controls */}
-          <div className="absolute bottom-6 right-6 z-20 flex items-center gap-2">
-            <button
-              onClick={() => setShortcutsOpen(true)}
-              className="w-9 h-9 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-md text-slate-700 transition-all hover:scale-105 text-base font-black"
-              title="Keyboard shortcuts (?)"
-            >
-              ?
-            </button>
-            <button
-              onClick={() => {
-                setCustomization({
-                  ...customization,
-                  textPosition: { x: 50, y: 50, z: 0 },
-                  imagePosition: { x: 50, y: 50, z: 0 },
-                  textRotation: 0,
-                  textSize: 24,
-                  textScale: 1,
-                  imageScale: 1,
-                  imageRotation: 0,
-                  textSurface: undefined,
-                  imageSurface: undefined,
-                });
-                setZoom(100);
-              }}
-              className="flex items-center gap-1.5 bg-white hover:bg-slate-50 px-3 py-2 rounded-full border border-slate-200 shadow-md text-xs font-bold text-slate-700 transition-all hover:scale-105"
-              title="Reset canvas to default"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              Reset
-            </button>
+          <div className="absolute bottom-6 right-6 z-20">
+            <StudioTooltip content="Keyboard shortcuts (?)">
+              <button type="button" onClick={() => setShortcutsOpen(true)} className="w-10 h-10 rounded-full bg-white hover:bg-slate-50 border border-slate-300 shadow-md text-slate-800 text-base font-black" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+            </StudioTooltip>
           </div>
+
+          {resetConfirmOpen && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4" onClick={() => setResetConfirmOpen(false)}>
+              <section role="dialog" aria-modal="true" aria-labelledby="reset-design-title" onClick={(event) => event.stopPropagation()} className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
+                <h2 id="reset-design-title" className="text-lg font-bold text-slate-950">Reset the preview?</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">Restore the default front view, preview zoom, and text/image placement? Your placed layers will remain on the product.</p>
+                <div className="mt-6 flex justify-end gap-2">
+                  <button type="button" onClick={() => setResetConfirmOpen(false)} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">Cancel</button>
+                  <button type="button" onClick={() => {
+                    // Full reset: text & artwork pose, zoom, camera, environment,
+                    // appearance (so per-mesh paint and pattern clear too), and
+                    // auto-rotate. The user asked to "reset the view" — anything
+                    // left in place after is a bug.
+                    setCustomization({
+                      ...customization,
+                      textPosition: { x: 50, y: 50, z: 0 },
+                      imagePosition: { x: 50, y: 50, z: 0 },
+                      textRotation: 0,
+                      textSize: 24,
+                      textScale: 1,
+                      imageScale: 1,
+                      textSurface: undefined,
+                      imageSurface: undefined,
+                      imageRotation: 0,
+                      imageOpacity: 1,
+                      imageFlipX: false,
+                      imageFlipY: false,
+                      textStroke: 0,
+                      textShadow: 0,
+                      textLetterSpacing: 0,
+                      textWeight: 'bold',
+                      textItalic: false,
+                    });
+                    setZoom(128);
+                    setCameraPreset('front');
+                    setView('front');
+                    setAutoRotate(false);
+                    setEnvironment('studio');
+                    setAppearanceSettings(DEFAULT_PRODUCT_APPEARANCE);
+                    setResetConfirmOpen(false);
+                  }} className="rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-rose-800">Reset view</button>
+                </div>
+              </section>
+            </div>
+          )}
 
           {/* Keyboard shortcuts popover */}
           {shortcutsOpen && (
             <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm"
+              className="fixed inset-0 z-[300] flex items-center justify-center bg-slate-900/40 backdrop-blur-sm"
               onClick={() => setShortcutsOpen(false)}
             >
               <div
@@ -2284,8 +2670,8 @@ export function CustomizationStudio() {
                   {[
                     { keys: ['Ctrl', 'Z'], action: 'Undo last change' },
                     { keys: ['Ctrl', 'Y'], action: 'Redo' },
-                    { keys: ['↑ ↓ ← →'], action: 'Nudge active element (1%)' },
-                    { keys: ['Shift', '↑ ↓ ← →'], action: 'Nudge faster (5%)' },
+                    { keys: ['↑ ↓ ← →'], action: 'Nudge selected layer on the product' },
+                    { keys: ['Shift', '↑ ↓ ← →'], action: 'Move the selected layer farther' },
                     { keys: ['+ / -'], action: 'Scale active element' },
                     { keys: ['R'], action: 'Rotate +15°' },
                     { keys: ['Shift', 'R'], action: 'Rotate -15°' },
@@ -2308,35 +2694,30 @@ export function CustomizationStudio() {
                   ))}
                 </div>
                 <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 text-[10px] text-slate-500 leading-snug">
-                  Shortcuts are ignored while typing in a text input or textarea.
+                  Position shortcuts work after a layer is placed. Shortcuts are ignored while editing a field.
                 </div>
               </div>
             </div>
           )}
 
-          {/* Product Canvas - 3D Preview Panel */}
-          <div 
-            className="w-full h-full max-w-4xl max-h-[80vh] transition-all duration-500 ease-out flex items-center justify-center relative"
-            style={{ transform: !isPreview3D ? `scale(${zoom / 100})` : 'none' }}
+          {/* Product Canvas - 3D Preview Panel.
+              Zoom is routed into the Three.js camera inside ProductCustomizer3D
+              (see `zoom` prop) instead of CSS transform:scale on this wrapper.
+              The old CSS approach drifted the canvas off-center because
+              `transform-origin: center` resolved to stale pixel coordinates
+              when the Layers panel changed the wrapper width. Centering is
+              now layout-only and the product always stays in frame. */}
+          <div
+          className={`w-full h-full max-w-none max-h-none transition-all duration-300 ease-out flex items-center justify-center relative ${layersOpen && designElements.length > 0 ? 'md:w-[calc(100%-360px)] md:mr-[360px]' : ''}`}
           >
             {isPreview3D ? (
-              <div className="w-full h-[500px] md:h-[600px] relative">
-                {/* Precision mode toggle — single button, no redundant 3D label */}
-                <div className="absolute top-4 left-4 z-10">
-                  <button
-                    onClick={() => setPrecisionMode(!precisionMode)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold shadow-md transition-all hover:scale-105 ${
-                      precisionMode
-                        ? 'bg-gradient-to-br from-purple-500 to-purple-700 text-white'
-                        : 'bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                    title="Toggle precision mode for accurate design placement"
-                  >
-                    <Move className="w-3.5 h-3.5" />
-                    {precisionMode ? 'Precision: On' : 'Precision Mode'}
-                  </button>
-                </div>
-                <ErrorBoundary>
+              <div className="studio-preview-frame w-full h-full min-h-[520px] relative">
+                {(cameraPreset === null || cameraPreset === 'front' || cameraPreset === 'back') && (
+                  <div className="studio-print-guide" aria-hidden="true" style={{ aspectRatio: `${printSpec.printWidthInches} / ${printSpec.printHeightInches}` }}>
+                    <span>{printSpec.printAreaLabel} — max {printSpec.printWidthInches} × {printSpec.printHeightInches} in</span>
+                  </div>
+                )}
+                <ErrorBoundary showErrorDetails>
                   <WebGLCheck>
                     <ProductCustomizer3D
                       // Concatenate every identifier we have so the type
@@ -2363,6 +2744,14 @@ export function CustomizationStudio() {
                       environment={environment}
                       cameraPreset={cameraPreset}
                       autoRotate={autoRotate}
+                      placeOnClick={precisionMode}
+                      appearanceSettings={appearanceSettings}
+                      onAppearanceChange={(next) => {
+                        if (studioReadyRef.current && !suppressHistoryRef.current) recordHistorySnapshot();
+                        setAppearanceSettings(next);
+                        if (studioReadyRef.current) setIsDirty(true);
+                      }}
+                      zoom={zoom}
                     />
                   </WebGLCheck>
                 </ErrorBoundary>
@@ -2394,6 +2783,12 @@ export function CustomizationStudio() {
                 imageFlipX={customization.imageFlipX}
                 imageFlipY={customization.imageFlipY}
                 imageSurface={customization.imageSurface}
+                designElements={designElements}
+                activeDesignElement={activeDesignElement}
+                onActiveDesignElementChange={setActiveDesignElement}
+                onDesignElementsChange={handleDesignChange}
+                pattern={appearanceSettings.pattern}
+                patternAccent={appearanceSettings.patternAccent}
               />
             )}
           </div>
@@ -2407,13 +2802,13 @@ export function CustomizationStudio() {
 
       {/* Mobile bottom tab bar — replaces the left rail on small screens.
           Tapping a tab opens the sidebar sheet for that section. */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
+      {activeStudioStep === 'create' && <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 shadow-[0_-2px_8px_rgba(0,0,0,0.04)]">
         <div className="flex items-center justify-around h-16 px-2">
           {([
-            { key: 'text' as const, Icon: Type, label: 'Text' },
-            { key: 'image' as const, Icon: ImageIcon, label: 'Image' },
-            { key: 'ai' as const, Icon: Wand2, label: 'AI' },
-            { key: 'options' as const, Icon: Settings2, label: 'Options' },
+            { key: 'text' as const, Icon: Type, label: 'Design' },
+            { key: 'image' as const, Icon: ImageIcon, label: 'Artwork' },
+            { key: 'ai' as const, Icon: Wand2, label: 'AI tools' },
+            { key: 'options' as const, Icon: Settings2, label: 'Product' },
           ]).map(({ key, Icon, label }) => {
             const active = activeSidebarTab === key && mobileSheetOpen;
             return (
@@ -2423,17 +2818,17 @@ export function CustomizationStudio() {
                   setActiveSidebarTab(key);
                   setMobileSheetOpen(true);
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 px-4 py-2 rounded-xl transition-colors ${
+                className={`studio-mobile-tab flex flex-col items-center justify-center gap-0.5 px-4 py-2 rounded-xl transition-colors ${
                   active ? 'text-blue-600' : 'text-slate-500 hover:text-slate-700'
                 }`}
               >
                 <Icon className="w-5 h-5" />
-                <span className="text-[10px] font-semibold">{label}</span>
+                <span className="studio-mobile-tab-label text-[10px] font-semibold">{label}</span>
               </button>
             );
           })}
         </div>
-      </div>
+      </div>}
 
       {/* AI Design Critique modal — captures the 3D canvas and asks Gemini Vision
           for 3 design tips. The snapshot is taken from the canvas ref so we

@@ -247,25 +247,40 @@ export function Checkout() {
   }, [shippingAddress]);
 
   const itemsPayload = useMemo(
-    () =>
-      items.map((item) => ({
+    () => items.map((item) => {
+      const customization: any = item.customization;
+      const designConfig = customization.designConfig || null;
+      const primaryImage = customization.image;
+      // The main uploaded image is present both as a legacy top-level field
+      // and as the image layer. Send it once to avoid doubling large base64
+      // artwork in the checkout request; the order API restores the reference
+      // before saving the design snapshot.
+      const compactDesignConfig = designConfig && Array.isArray(designConfig.designElements)
+        ? {
+            ...designConfig,
+            designElements: designConfig.designElements.map((element: any) =>
+              element?.type === 'image' && primaryImage && element.content === primaryImage
+                ? { ...element, content: '__CUSTOMATE_PRIMARY_IMAGE__' }
+                : element,
+            ),
+          }
+        : designConfig;
+      return {
         sku: item.product.sku || generateSkuFromName(item.product.name),
         quantity: item.quantity,
         customization: {
-          size: item.customization.size,
-          color: item.customization.color,
-          placement: item.customization.placement,
-          text: item.customization.text,
-          font: item.customization.font,
-          image: item.customization.image,
-          // Forward the 3D snapshot + full design config so the production
-          // team (admin) and the customer (order tracking) both have the
-          // exact preview the customer signed off on when ordering.
-          previewImage: (item.customization as any).previewImage || '',
-          designConfig: (item.customization as any).designConfig || null,
-        }
-      })),
-    [items]
+          size: customization.size,
+          color: customization.color,
+          placement: customization.placement,
+          text: customization.text,
+          font: customization.font,
+          image: primaryImage,
+          previewImage: customization.previewImage || '',
+          designConfig: compactDesignConfig,
+        },
+      };
+    }),
+    [items],
   );
 
   // Helper: generate SKU from product name (simple fallback)

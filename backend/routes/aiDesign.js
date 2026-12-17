@@ -11,6 +11,9 @@ import {
   generateMockup,
   listMockupScenes,
   listBodySizes,
+  listBodySizeMeta,
+  listGenderMeta,
+  listSkinToneMeta,
   isWearable,
   AI_DESIGN_STYLES,
 } from '../services/aiDesign.js';
@@ -359,13 +362,19 @@ router.post('/critique', enforceQuota('describe_image'), async (req, res) => {
 router.get('/mockup/scenes', (req, res) => {
   const { productType } = req.query || {};
   const pt = String(productType || 'shirt');
+  const wearable = isWearable(pt);
   res.json({
     scenes: listMockupScenes(pt),
     // Body sizes are only meaningful for wearable products. Returning the
     // wearable flag here lets the frontend show/hide the body-size chip row
     // without a second round trip.
-    isWearable: isWearable(pt),
-    bodySizes: isWearable(pt) ? listBodySizes() : [],
+    isWearable: wearable,
+    // Legacy field — simple string list for backward-compatible clients.
+    bodySizes: wearable ? listBodySizes() : [],
+    // Rich metadata the new modal uses to render labels + hints + swatches.
+    bodySizeMeta: wearable ? listBodySizeMeta() : [],
+    genderMeta: wearable ? listGenderMeta() : [],
+    skinToneMeta: wearable ? listSkinToneMeta() : [],
   });
 });
 
@@ -388,6 +397,8 @@ router.post('/mockup', enforceQuota('mockup'), async (req, res) => {
     productName,
     scene = 'default',
     bodySize = '',
+    gender = '',
+    skinTone = '',
     customDescription = '',
   } = req.body || {};
   if (!designImage) return res.status(400).json({ message: 'designImage is required' });
@@ -399,6 +410,8 @@ router.post('/mockup', enforceQuota('mockup'), async (req, res) => {
       productName,
       scene: String(scene || 'default'),
       bodySize: String(bodySize || ''),
+      gender: String(gender || ''),
+      skinTone: String(skinTone || ''),
       customDescription: String(customDescription || ''),
     });
     // Audit the call — counts against quota even if Gemini errored out
